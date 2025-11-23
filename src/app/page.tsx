@@ -897,7 +897,7 @@ const openEditBudgetDialog = (budgetId: string) => {
 
           {monthlyIncome !== null && monthlyIncome > 0 && hasExpenseBudgetsSet && (
              <div className="animate-slide-up" style={{animationDelay: "0.2s"}}>
-                 <SpendingChart transactions={transactions} month={currentMonth} categories={categories} />
+                 <SpendingChart transactions={transactions} month={currentMonth} categories={categories} savingGoals={savingGoals} />
              </div>
            )}
 
