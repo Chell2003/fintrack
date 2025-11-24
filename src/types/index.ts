@@ -62,6 +62,13 @@ export interface MonthlyReport {
   // Future fields can be added here, like budget adherence, etc.
 }
 
+export interface NotificationSettings {
+  enabled: boolean;
+  dailyReminder: boolean;
+  weeklySummary: boolean;
+}
+
+
 export interface AppData {
   monthlyIncome: number | null;
   transactions: Transaction[];
@@ -72,4 +79,5 @@ export interface AppData {
   hasSeenOnboarding?: boolean;
   seenTours?: string[]; // To track completed guided tours
   monthlyReports: MonthlyReport[];
+  notificationSettings?: NotificationSettings;
 }

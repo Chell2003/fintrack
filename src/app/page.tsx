@@ -12,7 +12,7 @@ import { AddBudgetDialog } from "@/components/add-budget-dialog";
 import BudgetCard from "@/components/budget-card";
 import TransactionListItem from "@/components/transaction-list-item";
 import { SpendingChart } from "@/components/spending-chart";
-import type { Transaction, Budget, Category, AppData, SavingGoal, TransactionType, MonthlyReport } from "@/types";
+import type { Transaction, Budget, Category, AppData, SavingGoal, TransactionType, MonthlyReport, NotificationSettings } from "@/types";
 import { format, isToday, isYesterday, startOfMonth, subMonths, endOfMonth, parseISO, startOfDay, endOfDay } from 'date-fns';
 import { loadAppData, saveAppData, defaultAppData } from "@/lib/storage";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications } from "@/lib/notifications";
 
 
 interface CategoryOrGoalDisplayForReceipt {
@@ -202,6 +203,23 @@ export default function Home() {
 React.useEffect(() => {
     if (isLoaded && user) {
         saveAppData(appData, user.uid);
+
+        // Handle Notifications
+        const settings = appData.notificationSettings;
+        if (settings?.enabled) {
+            if (settings.dailyReminder) {
+                scheduleDailyReminder();
+            } else {
+                cancelAllNotifications(); // Simplified: just cancel all for now
+            }
+            if (settings.weeklySummary) {
+                scheduleWeeklySummary();
+            } else {
+                cancelAllNotifications();
+            }
+        } else {
+            cancelAllNotifications();
+        }
     }
 }, [appData, isLoaded, user]);
 
@@ -1437,6 +1455,3 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
-
-    
-    
