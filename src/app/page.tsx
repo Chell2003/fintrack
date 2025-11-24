@@ -865,10 +865,12 @@ const openEditBudgetDialog = (budgetId: string) => {
                 <p className="text-muted-foreground">Welcome,</p>
                 <h1 className="text-2xl font-bold text-foreground">{user?.displayName || "User"}</h1>
               </div>
-               <Button variant="ghost" size="icon">
+              <Link href="/profile">
+                <Button variant="ghost" size="icon">
                     <Bell className="h-5 w-5" />
                     <span className="sr-only">Notifications</span>
                 </Button>
+              </Link>
             </div>
             <Card id="main-balance-card" className="w-full animate-slide-up bg-gradient-to-br from-primary/80 to-primary text-primary-foreground">
                 <CardHeader>
@@ -1005,10 +1007,12 @@ const openEditBudgetDialog = (budgetId: string) => {
                             </DropdownMenuRadioGroup>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    <Button variant="ghost" size="icon">
-                        <Bell className="h-5 w-5" />
-                        <span className="sr-only">Notifications</span>
-                    </Button>
+                    <Link href="/profile">
+                        <Button variant="ghost" size="icon">
+                            <Bell className="h-5 w-5" />
+                            <span className="sr-only">Notifications</span>
+                        </Button>
+                    </Link>
                  </div>
             </div>
             {historyDateFilter === 'custom' && (
@@ -1110,10 +1114,12 @@ const openEditBudgetDialog = (budgetId: string) => {
         <TabsContent value="budgets" className="flex-grow flex flex-col p-4 space-y-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-xl font-semibold">Budgets</h1>
-                <Button variant="ghost" size="icon">
-                    <Bell className="h-5 w-5" />
-                    <span className="sr-only">Notifications</span>
-                </Button>
+                <Link href="/profile">
+                    <Button variant="ghost" size="icon">
+                        <Bell className="h-5 w-5" />
+                        <span className="sr-only">Notifications</span>
+                    </Button>
+                </Link>
             </div>
            {(monthlyIncome === null || monthlyIncome === 0) ? (
                <Card className="border-dashed border-destructive/30 bg-destructive/10 animate-fade-in">
@@ -1256,10 +1262,12 @@ const openEditBudgetDialog = (budgetId: string) => {
          <TabsContent value="insights" className="flex-grow overflow-y-auto p-4 space-y-4">
              <div className="flex justify-between items-center mb-4">
                  <h2 className="text-xl font-semibold">Financial Insights</h2>
-                 <Button variant="ghost" size="icon">
-                    <Bell className="h-5 w-5" />
-                    <span className="sr-only">Notifications</span>
-                 </Button>
+                 <Link href="/profile">
+                    <Button variant="ghost" size="icon">
+                        <Bell className="h-5 w-5" />
+                        <span className="sr-only">Notifications</span>
+                    </Button>
+                 </Link>
              </div>
              {(monthlyIncome === null || monthlyIncome === 0) ? (
                    <Card className="border-dashed border-destructive/30 bg-destructive/10 animate-fade-in">
