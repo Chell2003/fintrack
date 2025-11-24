@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { PlusCircle, Target, Lightbulb, PiggyBank, Settings, BookOpen, AlertCircle, Wallet, BarChart3, Activity, UserCircle, Home as HomeIcon, Edit, Trash2, TrendingDown, Scale, FolderCog, DollarSign, CreditCard, ChevronDown, Check, Filter, MoreVertical, History, List, Calendar, Repeat } from "lucide-react";
+import { PlusCircle, Target, Lightbulb, PiggyBank, Settings, BookOpen, AlertCircle, Wallet, BarChart3, Activity, UserCircle, Home as HomeIcon, Edit, Trash2, TrendingDown, Scale, FolderCog, DollarSign, CreditCard, ChevronDown, Check, Filter, MoreVertical, History, List, Calendar, Repeat, Bell } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -865,6 +865,10 @@ const openEditBudgetDialog = (budgetId: string) => {
                 <p className="text-muted-foreground">Welcome,</p>
                 <h1 className="text-2xl font-bold text-foreground">{user?.displayName || "User"}</h1>
               </div>
+               <Button variant="ghost" size="icon">
+                    <Bell className="h-5 w-5" />
+                    <span className="sr-only">Notifications</span>
+                </Button>
             </div>
             <Card id="main-balance-card" className="w-full animate-slide-up bg-gradient-to-br from-primary/80 to-primary text-primary-foreground">
                 <CardHeader>
@@ -981,25 +985,31 @@ const openEditBudgetDialog = (budgetId: string) => {
           <div className="sticky top-0 bg-background z-10 p-4 border-b">
             <div className="flex items-center justify-between">
                 <h1 className="text-xl font-semibold">Transactions</h1>
-                 <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
-                            <Filter className="h-5 w-5" />
-                            <span className="sr-only">Filter Date Range</span>
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuRadioGroup value={historyDateFilter} onValueChange={setHistoryDateFilter}>
-                            <DropdownMenuLabel>Date Range</DropdownMenuLabel>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuRadioItem value="thisMonth">This Month</DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="lastMonth">Last Month</DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="last3Months">Last 3 Months</DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="allTime">All Time</DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="custom">Custom Range</DropdownMenuRadioItem>
-                        </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <div className="flex items-center gap-1">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon">
+                                <Filter className="h-5 w-5" />
+                                <span className="sr-only">Filter Date Range</span>
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuRadioGroup value={historyDateFilter} onValueChange={setHistoryDateFilter}>
+                                <DropdownMenuLabel>Date Range</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuRadioItem value="thisMonth">This Month</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="lastMonth">Last Month</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="last3Months">Last 3 Months</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="allTime">All Time</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="custom">Custom Range</DropdownMenuRadioItem>
+                            </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button variant="ghost" size="icon">
+                        <Bell className="h-5 w-5" />
+                        <span className="sr-only">Notifications</span>
+                    </Button>
+                 </div>
             </div>
             {historyDateFilter === 'custom' && (
                 <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t">
@@ -1098,7 +1108,13 @@ const openEditBudgetDialog = (budgetId: string) => {
 
 
         <TabsContent value="budgets" className="flex-grow flex flex-col p-4 space-y-4">
-            <h1 className="text-xl font-semibold">Budgets</h1>
+            <div className="flex items-center justify-between">
+                <h1 className="text-xl font-semibold">Budgets</h1>
+                <Button variant="ghost" size="icon">
+                    <Bell className="h-5 w-5" />
+                    <span className="sr-only">Notifications</span>
+                </Button>
+            </div>
            {(monthlyIncome === null || monthlyIncome === 0) ? (
                <Card className="border-dashed border-destructive/30 bg-destructive/10 animate-fade-in">
                    <CardContent className="p-6 text-center">
@@ -1239,7 +1255,11 @@ const openEditBudgetDialog = (budgetId: string) => {
 
          <TabsContent value="insights" className="flex-grow overflow-y-auto p-4 space-y-4">
              <div className="flex justify-between items-center mb-4">
-                 <h2 className="text-lg font-semibold">Financial Insights</h2>
+                 <h2 className="text-xl font-semibold">Financial Insights</h2>
+                 <Button variant="ghost" size="icon">
+                    <Bell className="h-5 w-5" />
+                    <span className="sr-only">Notifications</span>
+                 </Button>
              </div>
              {(monthlyIncome === null || monthlyIncome === 0) ? (
                    <Card className="border-dashed border-destructive/30 bg-destructive/10 animate-fade-in">
@@ -1455,3 +1475,4 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
+
