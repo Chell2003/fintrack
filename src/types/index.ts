@@ -68,6 +68,14 @@ export interface NotificationSettings {
   weeklySummary: boolean;
 }
 
+export interface Notification {
+  id: string; // Use Capacitor's notification ID as a string
+  title: string;
+  body: string;
+  createdAt: Date;
+  read: boolean;
+}
+
 
 export interface AppData {
   monthlyIncome: number | null;
@@ -79,5 +87,6 @@ export interface AppData {
   hasSeenOnboarding?: boolean;
   seenTours?: string[]; // To track completed guided tours
   monthlyReports: MonthlyReport[];
-  notificationSettings?: NotificationSettings;
+  notificationSettings: NotificationSettings;
+  notifications: Notification[];
 }

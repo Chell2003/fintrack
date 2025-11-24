@@ -12,7 +12,7 @@ import { AddBudgetDialog } from "@/components/add-budget-dialog";
 import BudgetCard from "@/components/budget-card";
 import TransactionListItem from "@/components/transaction-list-item";
 import { SpendingChart } from "@/components/spending-chart";
-import type { Transaction, Budget, Category, AppData, SavingGoal, TransactionType, MonthlyReport, NotificationSettings } from "@/types";
+import type { Transaction, Budget, Category, AppData, SavingGoal, TransactionType, MonthlyReport, NotificationSettings, Notification as AppNotification } from "@/types";
 import { format, isToday, isYesterday, startOfMonth, subMonths, endOfMonth, parseISO, startOfDay, endOfDay } from 'date-fns';
 import { loadAppData, saveAppData, defaultAppData } from "@/lib/storage";
 import { Input } from "@/components/ui/input";
@@ -50,7 +50,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
-import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications } from "@/lib/notifications";
+import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification } from "@/lib/notifications";
 
 
 interface CategoryOrGoalDisplayForReceipt {
@@ -203,25 +203,49 @@ export default function Home() {
 React.useEffect(() => {
     if (isLoaded && user) {
         saveAppData(appData, user.uid);
-
-        // Handle Notifications
-        const settings = appData.notificationSettings;
-        if (settings?.enabled) {
-            if (settings.dailyReminder) {
-                scheduleDailyReminder();
-            } else {
-                cancelAllNotifications(); // Simplified: just cancel all for now
-            }
-            if (settings.weeklySummary) {
-                scheduleWeeklySummary();
-            } else {
-                cancelAllNotifications();
-            }
-        } else {
-            cancelAllNotifications();
-        }
     }
 }, [appData, isLoaded, user]);
+
+React.useEffect(() => {
+    if (isLoaded && user) {
+        const handleNotifications = async () => {
+            const settings = appData.notificationSettings;
+            let notificationsToAdd: AppNotification[] = [];
+
+            if (settings?.enabled) {
+                if (settings.dailyReminder) {
+                    const newNotif = await scheduleDailyReminder();
+                    if (newNotif) notificationsToAdd.push(newNotif);
+                } else {
+                    await cancelNotification(101); // Use ID
+                }
+
+                if (settings.weeklySummary) {
+                    const newNotif = await scheduleWeeklySummary();
+                    if (newNotif) notificationsToAdd.push(newNotif);
+                } else {
+                     await cancelNotification(102); // Use ID
+                }
+            } else {
+                await cancelAllNotifications();
+            }
+
+            if (notificationsToAdd.length > 0) {
+                setAppData(prev => {
+                    const existingNotifIds = new Set(prev.notifications.map(n => n.id));
+                    const uniqueNewNotifs = notificationsToAdd.filter(n => !existingNotifIds.has(n.id));
+                    if (uniqueNewNotifs.length > 0) {
+                        return { ...prev, notifications: [...uniqueNewNotifs, ...prev.notifications] };
+                    }
+                    return prev;
+                });
+            }
+        };
+        handleNotifications();
+    }
+// eslint-disable-next-line react-hooks/exhaustive-deps
+}, [appData.notificationSettings, isLoaded, user]);
+
 
     React.useEffect(() => {
         // This effect keeps the local state `currentTab` in sync with the URL query param.

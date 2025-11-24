@@ -82,6 +82,7 @@ export const defaultAppData: AppData = {
   seenTours: [],
   monthlyReports: [],
   notificationSettings: defaultNotificationSettings,
+  notifications: [],
 };
 
 export const loadAppData = (userId: string): AppData => {
@@ -126,6 +127,7 @@ export const loadAppData = (userId: string): AppData => {
         seenTours: parsedData.seenTours || [],
         monthlyReports: parsedData.monthlyReports || [],
         notificationSettings: { ...defaultNotificationSettings, ...parsedData.notificationSettings },
+        notifications: parsedData.notifications ? parsedData.notifications.map((n: any) => ({ ...n, createdAt: parseISO(n.createdAt) })) : [],
       };
 
       // Further ensure categories are well-formed and defaults are respected for non-deletable/non-income flags
@@ -205,6 +207,10 @@ export const saveAppData = (data: AppData, userId: string) => {
         startDate: g.startDate ? g.startDate.toISOString() : undefined,
         targetDate: g.targetDate ? g.targetDate.toISOString() : undefined,
         savingMode: g.savingMode,
+      })),
+      notifications: data.notifications.map(n => ({
+        ...n,
+        createdAt: typeof n.createdAt === 'string' ? n.createdAt : n.createdAt.toISOString(),
       })),
       hasSeenOnboarding: data.hasSeenOnboarding,
       seenTours: data.seenTours,
