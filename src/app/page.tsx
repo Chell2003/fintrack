@@ -865,7 +865,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                 <p className="text-muted-foreground">Welcome,</p>
                 <h1 className="text-2xl font-bold text-foreground">{user?.displayName || "User"}</h1>
               </div>
-              <Link href="/profile">
+              <Link href="/notifications">
                 <Button variant="ghost" size="icon">
                     <Bell className="h-5 w-5" />
                     <span className="sr-only">Notifications</span>
@@ -1007,7 +1007,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                             </DropdownMenuRadioGroup>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    <Link href="/profile">
+                    <Link href="/notifications">
                         <Button variant="ghost" size="icon">
                             <Bell className="h-5 w-5" />
                             <span className="sr-only">Notifications</span>
@@ -1114,7 +1114,7 @@ const openEditBudgetDialog = (budgetId: string) => {
         <TabsContent value="budgets" className="flex-grow flex flex-col p-4 space-y-4">
             <div className="flex items-center justify-between">
                 <h1 className="text-xl font-semibold">Budgets</h1>
-                <Link href="/profile">
+                <Link href="/notifications">
                     <Button variant="ghost" size="icon">
                         <Bell className="h-5 w-5" />
                         <span className="sr-only">Notifications</span>
@@ -1262,7 +1262,7 @@ const openEditBudgetDialog = (budgetId: string) => {
          <TabsContent value="insights" className="flex-grow overflow-y-auto p-4 space-y-4">
              <div className="flex justify-between items-center mb-4">
                  <h2 className="text-xl font-semibold">Financial Insights</h2>
-                 <Link href="/profile">
+                 <Link href="/notifications">
                     <Button variant="ghost" size="icon">
                         <Bell className="h-5 w-5" />
                         <span className="sr-only">Notifications</span>
@@ -1483,4 +1483,3 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
-
