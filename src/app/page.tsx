@@ -51,6 +51,7 @@ import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification } from "@/lib/notifications";
+import { SavingGoalDetailsDialog } from "@/components/saving-goal-details-dialog";
 
 
 interface CategoryOrGoalDisplayForReceipt {
@@ -136,6 +137,9 @@ export default function Home() {
   const [isAddGoalDialogOpen, setIsAddGoalDialogOpen] = React.useState(false);
   const [editingGoal, setEditingGoal] = React.useState<SavingGoal | null>(null);
   const [goalToDelete, setGoalToDelete] = React.useState<SavingGoal | null>(null);
+  
+  const [isGoalDetailsDialogOpen, setIsGoalDetailsDialogOpen] = React.useState(false);
+  const [selectedGoalForDetails, setSelectedGoalForDetails] = React.useState<SavingGoal | null>(null);
 
   const [activeBudgetTab, setActiveBudgetTab] = React.useState('expenses');
 
@@ -876,6 +880,11 @@ const openEditBudgetDialog = (budgetId: string) => {
         setEditingGoal(goal);
         setIsAddGoalDialogOpen(true);
     }
+    
+    const openGoalDetailsDialog = (goal: SavingGoal) => {
+        setSelectedGoalForDetails(goal);
+        setIsGoalDetailsDialogOpen(true);
+    }
 
     if (!user) {
         return null;
@@ -1236,7 +1245,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                                                 key={goal.id} 
                                                 className="animate-slide-up cursor-pointer hover:bg-secondary/30" 
                                                 style={{ animationDelay: `${index * 0.05}s` }}
-                                                onClick={() => openEditGoalDialog(goal)}
+                                                onClick={() => openGoalDetailsDialog(goal)}
                                             >
                                                 <CardHeader className="flex flex-row items-start justify-between p-4 pb-2">
                                                     <div className="flex items-center gap-3">
@@ -1459,6 +1468,14 @@ const openEditBudgetDialog = (budgetId: string) => {
             savingsBudgetAmount={savingsBudget.limit}
             savingGoalCategories={appData.savingGoalCategories}
         />
+        
+      <SavingGoalDetailsDialog
+        open={isGoalDetailsDialogOpen}
+        onOpenChange={setIsGoalDetailsDialogOpen}
+        goal={selectedGoalForDetails}
+        goalCategory={selectedGoalForDetails ? appData.savingGoalCategories.find(sgc => sgc.id === selectedGoalForDetails.goalCategoryId) : undefined}
+        monthlyContribution={selectedGoalForDetails && selectedGoalForDetails.percentageAllocation ? (selectedGoalForDetails.percentageAllocation / 100) * savingsBudget.limit : 0}
+      />
 
       <TransactionReceiptDialog
         open={isReceiptDialogOpen}
