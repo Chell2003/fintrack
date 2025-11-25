@@ -89,7 +89,7 @@ const welcomeTourSteps = [
         }
     },
     {
-        element: 'button[value="budgets"]',
+        element: '#bottom-nav-tabs button[value="budgets"]',
         popover: {
             title: 'Set Your Budgets',
             description: 'Head to the Budgets tab to allocate your income and track your spending against your limits.',
@@ -1507,3 +1507,5 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
+
+    
