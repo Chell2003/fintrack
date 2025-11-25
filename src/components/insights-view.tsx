@@ -8,7 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Pie, PieChart, Cell, Sector } from 'recharts';
 import type { Transaction, Budget, Category } from '@/types';
 import { formatCurrency } from "@/lib/utils";
-import { TrendingUp, TrendingDown, Scale, PiggyBank, Info, BarChartHorizontalBig, LineChart, PieChart as PieIcon } from 'lucide-react';
+import { TrendingUp, TrendingDown, Scale, PiggyBank, Info, BarChartHorizontalBig, LineChart, PieChart as PieIcon, CheckCircle, AlertTriangle, Medal } from 'lucide-react';
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -109,8 +109,14 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
             .filter(t => t.type === 'expense')
             .forEach((t) => {
                 const categoryInfo = categories.find(c => c.id === t.category);
-                const parentId = categoryInfo?.parentId || t.category; 
+                let parentId = categoryInfo?.parentId || t.category;
+                 // For saving goals, treat them as their own top-level category in this chart
+                const isSavingGoal = budgets.find(b => b.category === parentId)?.category === 'savings';
+                if (isSavingGoal) {
+                    parentId = t.category;
+                }
                 const parentLabel = categories.find(c => c.id === parentId)?.label ?? parentId;
+
 
                 if (!categoryMap[parentId]) {
                     categoryMap[parentId] = { total: 0, parentLabel: parentLabel, parentId: parentId };
@@ -134,7 +140,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
         return { data: sortedData, config: pieChartConfig };
 
-    }, [currentMonthTransactions, categories]);
+    }, [currentMonthTransactions, categories, budgets]);
 
     const budgetVsActualData = React.useMemo(() => {
         return currentMonthBudgets
@@ -158,6 +164,11 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     const savingsChangePercent = previousMonthTotals.actualSavings !== 0 ? (savingsChange / previousMonthTotals.actualSavings) * 100 : (currentMonthTotals.actualSavings !== 0 ? Infinity : 0);
     const incomeChange = currentMonthTotals.income - previousMonthTotals.income;
     const incomeChangePercent = previousMonthTotals.income > 0 ? (incomeChange / previousMonthTotals.income) * 100 : (currentMonthTotals.income > 0 ? Infinity : 0);
+
+    // --- Key Insights Calculations ---
+    const savingsRate = currentMonthTotals.income > 0 ? (currentMonthTotals.actualSavings / currentMonthTotals.income) * 100 : 0;
+    const topSpendingCategory = spendingByCategory.data.length > 0 ? spendingByCategory.data[0] : null;
+    const overBudgetCategory = budgetVsActualData.find(b => b.Spent > b.Budgeted);
 
 
     const formatPercentage = (value: number): string => {
@@ -225,6 +236,57 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                     </div>
                 </CardContent>
             </Card>
+
+            {/* Key Insights Card */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Key Insights</CardTitle>
+                    <CardDescription>Actionable commentary on your financial habits this month.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                    {topSpendingCategory ? (
+                        <div className="flex items-start gap-3">
+                            <Medal className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
+                            <div>
+                                <p className="font-medium">Top Spending Category</p>
+                                <p className="text-muted-foreground">Your biggest expense was <span className="font-bold text-foreground">{topSpendingCategory.name}</span>, totaling <span className="font-bold text-foreground">{formatCurrency(topSpendingCategory.value)}</span>.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex items-start gap-3">
+                             <Info className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                             <p className="text-muted-foreground">No spending data available to determine top category.</p>
+                        </div>
+                    )}
+                    
+                    {overBudgetCategory ? (
+                         <div className="flex items-start gap-3">
+                            <AlertTriangle className="h-5 w-5 text-destructive mt-0.5 flex-shrink-0" />
+                            <div>
+                                <p className="font-medium">Budget Performance</p>
+                                <p className="text-muted-foreground">You went over budget on <span className="font-bold text-destructive">{overBudgetCategory.name}</span>. Review transactions in this category to see where you can adjust.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex items-start gap-3">
+                            <CheckCircle className="h-5 w-5 text-accent mt-0.5 flex-shrink-0" />
+                             <div>
+                                <p className="font-medium">Budget Performance</p>
+                                <p className="text-muted-foreground">Great job! You've stayed within all your set budgets this month.</p>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex items-start gap-3">
+                        <Scale className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
+                        <div>
+                            <p className="font-medium">Savings Rate</p>
+                             <p className="text-muted-foreground">You are saving <span className="font-bold text-foreground">{savingsRate.toFixed(1)}%</span> of your income. Financial experts often recommend a savings rate of 20% or more.</p>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
 
             {/* Consolidated Chart Card */}
             <Card>
@@ -341,3 +403,5 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
         </div>
     );
 };
+
+    
