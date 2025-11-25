@@ -1232,7 +1232,12 @@ const openEditBudgetDialog = (budgetId: string) => {
                                         const Icon = getCategoryIconComponent(goalCategory?.icon || 'PiggyBank');
 
                                         return (
-                                            <Card key={goal.id} className="animate-slide-up" style={{ animationDelay: `${index * 0.05}s` }}>
+                                            <Card 
+                                                key={goal.id} 
+                                                className="animate-slide-up cursor-pointer hover:bg-secondary/30" 
+                                                style={{ animationDelay: `${index * 0.05}s` }}
+                                                onClick={() => openEditGoalDialog(goal)}
+                                            >
                                                 <CardHeader className="flex flex-row items-start justify-between p-4 pb-2">
                                                     <div className="flex items-center gap-3">
                                                         <Icon className="h-6 w-6 text-accent" />
@@ -1243,15 +1248,15 @@ const openEditBudgetDialog = (budgetId: string) => {
                                                     </div>
                                                     <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full">
-                                                        <MoreVertical className="h-4 w-4" />
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={(e) => e.stopPropagation()}>
+                                                            <MoreVertical className="h-4 w-4" />
                                                         </Button>
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
-                                                        <DropdownMenuItem onClick={() => openEditGoalDialog(goal)}>
+                                                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openEditGoalDialog(goal); }}>
                                                             <Edit className="mr-2 h-4 w-4" /> Edit
                                                         </DropdownMenuItem>
-                                                        <DropdownMenuItem onClick={() => setGoalToDelete(goal)} className="text-destructive">
+                                                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setGoalToDelete(goal); }} className="text-destructive">
                                                             <Trash2 className="mr-2 h-4 w-4" /> Delete
                                                         </DropdownMenuItem>
                                                     </DropdownMenuContent>
