@@ -88,15 +88,18 @@ const welcomeTourSteps = [
             align: 'end',
         }
     },
+];
+
+const budgetTourSteps = [
     {
-        element: '#bottom-nav-tabs button[value="budgets"]',
+        element: '#add-budget-button',
         popover: {
-            title: 'Set Your Budgets',
-            description: 'Head to the Budgets tab to allocate your income and track your spending against your limits.',
+            title: 'Set Your First Budget',
+            description: "Tap this button to create budgets for your spending categories. This is key to tracking your finances!",
             side: 'top',
-            align: 'center',
-        },
-    },
+            align: 'end',
+        }
+    }
 ];
 
 
@@ -259,6 +262,13 @@ React.useEffect(() => {
     steps: welcomeTourSteps,
     condition: isLoaded && user,
   });
+
+  useDriverTour({
+    tourId: 'budget-page-tour-session',
+    steps: budgetTourSteps,
+    condition: isLoaded && user && currentTab === 'budgets' && (appData.monthlyIncome ?? 0) > 0,
+  });
+
 
   const { monthlyIncome, transactions, budgets, categories, savingGoals, savingGoalCategories, hasSeenOnboarding } = appData;
 
