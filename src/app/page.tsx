@@ -93,6 +93,8 @@ const welcomeTourSteps = [
         popover: {
             title: 'Set Your Budgets',
             description: 'Head to the Budgets tab to allocate your income and track your spending against your limits.',
+            side: 'top',
+            align: 'center',
         },
     },
 ];
