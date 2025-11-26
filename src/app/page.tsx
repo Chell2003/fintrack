@@ -50,7 +50,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
-import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification } from "@/lib/notifications";
+import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification, scheduleGoalReminder, cancelGoalReminder } from "@/lib/notifications";
 import { SavingGoalDetailsDialog } from "@/components/saving-goal-details-dialog";
 
 
@@ -852,6 +852,9 @@ const openEditBudgetDialog = (budgetId: string) => {
             }
             goals.sort((a, b) => a.name.localeCompare(b.name));
 
+            // Schedule notification after state is prepared
+            scheduleGoalReminder(goalToSave);
+
             if (toastMessageTitle) {
                 requestAnimationFrame(() => {
                     toast({ title: toastMessageTitle, description: toastMessageDescription });
@@ -865,6 +868,9 @@ const openEditBudgetDialog = (budgetId: string) => {
     const handleDeleteGoal = (goalId: string) => {
         const goalToDelete = appData.savingGoals.find(g => g.id === goalId);
          if (!goalToDelete) return;
+
+        // Cancel any pending notifications for this goal
+        cancelGoalReminder(goalId);
 
         setAppData(prev => ({
             ...prev,

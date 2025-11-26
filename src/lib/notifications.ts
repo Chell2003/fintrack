@@ -1,11 +1,15 @@
 
 "use client";
 
-import { LocalNotifications, type Notification } from '@capacitor/local-notifications';
-import type { Notification as AppNotification } from '@/types'; // Import our app's Notification type
+import { LocalNotifications, type Notification, type Schedule, type ScheduleOn } from '@capacitor/local-notifications';
+import type { Notification as AppNotification, SavingGoal } from '@/types'; // Import our app's Notification type
 
 const DAILY_REMINDER_ID = 101;
 const WEEKLY_SUMMARY_ID = 102;
+
+// We'll use a high number range for goal IDs to avoid conflicts.
+// This assumes we won't have more than 9000 goals, which is a safe bet.
+const GOAL_NOTIFICATION_ID_OFFSET = 10000;
 
 export const checkPermissions = async () => {
     return await LocalNotifications.checkPermissions();
@@ -91,6 +95,65 @@ export const scheduleWeeklySummary = async (): Promise<AppNotification | null> =
         console.error("Error scheduling weekly summary:", e);
         return null;
     }
+};
+
+// New function to schedule goal reminders
+export const scheduleGoalReminder = async (goal: SavingGoal): Promise<AppNotification | null> => {
+    if (!goal.savingMode) {
+        console.log(`Goal "${goal.name}" has no saving mode. Skipping reminder.`);
+        return null;
+    }
+
+    // Create a unique ID for the goal notification that is deterministic
+    const notificationId = GOAL_NOTIFICATION_ID_OFFSET + parseInt(goal.id.replace(/[^0-9]/g, '').slice(-4));
+
+    try {
+        // Always cancel the previous reminder for this goal before setting a new one
+        await cancelNotification(notificationId);
+
+        const schedule: Schedule = {
+            repeats: true,
+            every: goal.savingMode === 'daily' ? 'day' : (goal.savingMode === 'weekly' ? 'week' : 'month'),
+            on: {
+                hour: 11, // 11 AM
+                minute: 0,
+            }
+        };
+
+        const goalNotif: Omit<Notification, 'id'> = {
+            title: `🎯 Time to Save for "${goal.name}"!`,
+            body: `It's time for your ${goal.savingMode} contribution. Keep up the great work!`,
+            schedule: schedule,
+            sound: undefined,
+            smallIcon: 'ic_stat_icon_config_sample',
+            iconColor: '#E6B86A', // Accent color for goals
+        };
+
+        await LocalNotifications.schedule({
+            notifications: [{ ...goalNotif, id: notificationId }],
+        });
+        
+        console.log(`Successfully scheduled ${goal.savingMode} reminder for goal "${goal.name}".`);
+
+        return {
+            id: String(notificationId),
+            title: goalNotif.title,
+            body: goalNotif.body,
+            createdAt: new Date(),
+            read: false,
+        };
+
+    } catch (e) {
+        console.error(`Error scheduling reminder for goal "${goal.name}":`, e);
+        return null;
+    }
+};
+
+// New function to cancel a specific goal reminder
+export const cancelGoalReminder = async (goalId: string) => {
+    const notificationId = GOAL_NOTIFICATION_ID_OFFSET + parseInt(goalId.replace(/[^0-9]/g, '').slice(-4));
+    await cancelNotification(notificationId);
+    console.log(`Cancelled reminder for goal ID ${goalId}.`);
 };
 
 export const cancelNotification = async (id: number) => {
