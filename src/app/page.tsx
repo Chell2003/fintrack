@@ -51,7 +51,6 @@ import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification, scheduleGoalReminder, cancelGoalReminder } from "@/lib/notifications";
-import { SavingGoalDetailsDialog } from "@/components/saving-goal-details-dialog";
 
 
 interface CategoryOrGoalDisplayForReceipt {
@@ -138,9 +137,6 @@ export default function Home() {
   const [editingGoal, setEditingGoal] = React.useState<SavingGoal | null>(null);
   const [goalToDelete, setGoalToDelete] = React.useState<SavingGoal | null>(null);
   
-  const [isGoalDetailsDialogOpen, setIsGoalDetailsDialogOpen] = React.useState(false);
-  const [selectedGoalForDetails, setSelectedGoalForDetails] = React.useState<SavingGoal | null>(null);
-
   const [activeBudgetTab, setActiveBudgetTab] = React.useState('expenses');
 
   const currentMonth = format(new Date(), 'yyyy-MM');
@@ -886,11 +882,6 @@ const openEditBudgetDialog = (budgetId: string) => {
         setEditingGoal(goal);
         setIsAddGoalDialogOpen(true);
     }
-    
-    const openGoalDetailsDialog = (goal: SavingGoal) => {
-        setSelectedGoalForDetails(goal);
-        setIsGoalDetailsDialogOpen(true);
-    }
 
     if (!user) {
         return null;
@@ -1247,56 +1238,56 @@ const openEditBudgetDialog = (budgetId: string) => {
                                         const Icon = getCategoryIconComponent(goalCategory?.icon || 'PiggyBank');
 
                                         return (
-                                            <Card 
-                                                key={goal.id} 
-                                                className="animate-slide-up cursor-pointer hover:bg-secondary/30" 
-                                                style={{ animationDelay: `${index * 0.05}s` }}
-                                                onClick={() => openGoalDetailsDialog(goal)}
-                                            >
-                                                <CardHeader className="flex flex-row items-start justify-between p-4 pb-2">
-                                                    <div className="flex items-center gap-3">
-                                                        <Icon className="h-6 w-6 text-accent" />
-                                                        <div>
-                                                            <CardTitle className="text-base">{goal.name}</CardTitle>
-                                                            <CardDescription className="text-xs">{goalCategory?.label}</CardDescription>
+                                            <Link href={`/goal/${goal.id}`} key={goal.id} className="block">
+                                                <Card 
+                                                    className="animate-slide-up cursor-pointer hover:bg-secondary/30" 
+                                                    style={{ animationDelay: `${index * 0.05}s` }}
+                                                >
+                                                    <CardHeader className="flex flex-row items-start justify-between p-4 pb-2">
+                                                        <div className="flex items-center gap-3">
+                                                            <Icon className="h-6 w-6 text-accent" />
+                                                            <div>
+                                                                <CardTitle className="text-base">{goal.name}</CardTitle>
+                                                                <CardDescription className="text-xs">{goalCategory?.label}</CardDescription>
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                    <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={(e) => e.stopPropagation()}>
-                                                            <MoreVertical className="h-4 w-4" />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openEditGoalDialog(goal); }}>
-                                                            <Edit className="mr-2 h-4 w-4" /> Edit
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setGoalToDelete(goal); }} className="text-destructive">
-                                                            <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </CardHeader>
-                                                <CardContent className="p-4 pt-0">
-                                                    <Progress value={progress} className="h-2 mb-1 [&>div]:bg-accent" />
-                                                    <div className="flex justify-between items-center text-xs text-muted-foreground">
-                                                        <span>{formatCurrency(goal.savedAmount)} of {formatCurrency(goal.targetAmount)}</span>
-                                                        <span>{progress.toFixed(1)}%</span>
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground mt-2 flex justify-between items-center">
-                                                        <p className="flex items-center gap-1.5">
-                                                          <Repeat className="h-3 w-3"/>
-                                                          {goal.savingMode ? `${goal.savingMode.charAt(0).toUpperCase()}${goal.savingMode.slice(1)}` : `Est. ${formatCurrency(monthlyContribution)}/mo`}
-                                                        </p>
-                                                        {goal.targetDate && (
+                                                        <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={(e) => e.stopPropagation()}>
+                                                                <MoreVertical className="h-4 w-4" />
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                                                            <DropdownMenuItem onClick={(e) => { e.preventDefault(); openEditGoalDialog(goal); }}>
+                                                                <Edit className="mr-2 h-4 w-4" /> Edit
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onClick={(e) => { e.preventDefault(); setGoalToDelete(goal); }} className="text-destructive">
+                                                                <Trash2 className="mr-2 h-4 w-4" /> Delete
+                                                            </DropdownMenuItem>
+                                                        </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    </CardHeader>
+                                                    <CardContent className="p-4 pt-0">
+                                                        <Progress value={progress} className="h-2 mb-1 [&>div]:bg-accent" />
+                                                        <div className="flex justify-between items-center text-xs text-muted-foreground">
+                                                            <span>{formatCurrency(goal.savedAmount)} of {formatCurrency(goal.targetAmount)}</span>
+                                                            <span>{progress.toFixed(1)}%</span>
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground mt-2 flex justify-between items-center">
                                                             <p className="flex items-center gap-1.5">
-                                                                <Calendar className="h-3 w-3" />
-                                                                {format(goal.targetDate, 'MMM yyyy')}
+                                                              <Repeat className="h-3 w-3"/>
+                                                              {goal.savingMode ? `${goal.savingMode.charAt(0).toUpperCase()}${goal.savingMode.slice(1)}` : `Est. ${formatCurrency(monthlyContribution)}/mo`}
                                                             </p>
-                                                        )}
-                                                    </div>
-                                                </CardContent>
-                                            </Card>
+                                                            {goal.targetDate && (
+                                                                <p className="flex items-center gap-1.5">
+                                                                    <Calendar className="h-3 w-3" />
+                                                                    {format(goal.targetDate, 'MMM yyyy')}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </CardContent>
+                                                </Card>
+                                            </Link>
                                         )
                                     })
                                 ) : (
@@ -1475,14 +1466,6 @@ const openEditBudgetDialog = (budgetId: string) => {
             savingGoalCategories={appData.savingGoalCategories}
         />
         
-      <SavingGoalDetailsDialog
-        open={isGoalDetailsDialogOpen}
-        onOpenChange={setIsGoalDetailsDialogOpen}
-        goal={selectedGoalForDetails}
-        goalCategory={selectedGoalForDetails ? appData.savingGoalCategories.find(sgc => sgc.id === selectedGoalForDetails.goalCategoryId) : undefined}
-        monthlyContribution={selectedGoalForDetails && selectedGoalForDetails.percentageAllocation ? (selectedGoalForDetails.percentageAllocation / 100) * savingsBudget.limit : 0}
-      />
-
       <TransactionReceiptDialog
         open={isReceiptDialogOpen}
         onOpenChange={setIsReceiptDialogOpen}
