@@ -25,7 +25,7 @@ export default function GoalDetailsPage() {
   const { user } = useAuth();
   const params = useParams();
   const router = useRouter();
-  const goalId = params.id as string;
+  const goalId = Array.isArray(params.id) ? params.id[0] : params.id;
 
   const [isLoaded, setIsLoaded] = React.useState(false);
   const [appData, setAppData] = React.useState<AppData | null>(null);
