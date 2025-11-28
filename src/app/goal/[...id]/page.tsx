@@ -1,10 +1,10 @@
-
 'use client';
 
 import * as React from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Calendar, Repeat, Edit, Trash2 } from 'lucide-react';
+import { Suspense } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,11 +21,11 @@ import type { AppData, SavingGoal, SavingGoalCategory, Transaction } from '@/typ
 import { format, parseISO } from 'date-fns';
 import { getCategoryIconComponent } from '@/components/category-icon';
 
-export default function GoalDetailsPage() {
+function GoalDetailsContent() {
   const { user } = useAuth();
-  const params = useParams();
+  const searchParams = useSearchParams();
   const router = useRouter();
-  const goalId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const goalId = searchParams.get('id');
 
   const [isLoaded, setIsLoaded] = React.useState(false);
   const [appData, setAppData] = React.useState<AppData | null>(null);
@@ -197,5 +197,13 @@ export default function GoalDetailsPage() {
         </div>
       </ScrollArea>
     </div>
+  );
+}
+
+export default function GoalDetailsPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <GoalDetailsContent />
+    </Suspense>
   );
 }

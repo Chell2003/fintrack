@@ -1238,7 +1238,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                                         const Icon = getCategoryIconComponent(goalCategory?.icon || 'PiggyBank');
 
                                         return (
-                                            <Link href={`/goal/${goal.id}`} key={goal.id} className="block">
+                                            <Link href={`/goal?id=${goal.id}`} key={goal.id} className="block">
                                                 <Card 
                                                     className="animate-slide-up cursor-pointer hover:bg-secondary/30" 
                                                     style={{ animationDelay: `${index * 0.05}s` }}
@@ -1530,5 +1530,3 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
-
-    
