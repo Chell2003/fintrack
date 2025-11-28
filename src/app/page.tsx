@@ -212,44 +212,48 @@ React.useEffect(() => {
 }, [appData, isLoaded, user]);
 
 React.useEffect(() => {
-    if (isLoaded && user) {
-        const handleNotifications = async () => {
-            const settings = appData.notificationSettings;
-            let notificationsToAdd: AppNotification[] = [];
+    if (!isLoaded || !user) return;
 
-            if (settings?.enabled) {
-                if (settings.dailyReminder) {
-                    const newNotif = await scheduleDailyReminder();
-                    if (newNotif) notificationsToAdd.push(newNotif);
-                } else {
-                    await cancelNotification(101); // Use ID
-                }
+    const handleNotifications = async () => {
+        const settings = appData.notificationSettings;
+        let notificationsToAdd: AppNotification[] = [];
 
-                if (settings.weeklySummary) {
-                    const newNotif = await scheduleWeeklySummary();
-                    if (newNotif) notificationsToAdd.push(newNotif);
-                } else {
-                     await cancelNotification(102); // Use ID
-                }
+        if (settings?.enabled) {
+            if (settings.dailyReminder) {
+                const newNotif = await scheduleDailyReminder();
+                if (newNotif) notificationsToAdd.push(newNotif);
             } else {
-                await cancelAllNotifications();
+                await cancelNotification(101);
             }
 
-            if (notificationsToAdd.length > 0) {
-                setAppData(prev => {
-                    const existingNotifIds = new Set(prev.notifications.map(n => n.id));
-                    const uniqueNewNotifs = notificationsToAdd.filter(n => !existingNotifIds.has(n.id));
-                    if (uniqueNewNotifs.length > 0) {
-                        return { ...prev, notifications: [...uniqueNewNotifs, ...prev.notifications] };
-                    }
-                    return prev;
-                });
+            if (settings.weeklySummary) {
+                const newNotif = await scheduleWeeklySummary();
+                if (newNotif) notificationsToAdd.push(newNotif);
+            } else {
+                await cancelNotification(102);
             }
-        };
-        handleNotifications();
-    }
+        } else {
+            await cancelAllNotifications();
+        }
+
+        if (notificationsToAdd.length > 0) {
+            setAppData(prev => {
+                const existingNotifIds = new Set(prev.notifications.map(n => n.id));
+                const uniqueNewNotifs = notificationsToAdd.filter(n => !existingNotifIds.has(n.id));
+                
+                if (uniqueNewNotifs.length > 0) {
+                    return {
+                        ...prev,
+                        notifications: [...uniqueNewNotifs, ...prev.notifications].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+                    };
+                }
+                return prev;
+            });
+        }
+    };
+    handleNotifications();
 // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [appData.notificationSettings, isLoaded, user]);
+}, [isLoaded, user, appData.notificationSettings]);
 
 
     React.useEffect(() => {
