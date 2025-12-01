@@ -64,12 +64,13 @@ export default function NotificationsPage() {
   };
 
   const handleDeleteNotification = (id: string) => {
+    const notif = appData?.notifications.find(n => n.id === id);
+    if (notif) {
+        toast({ title: "Notification Deleted", description: `"${notif.title}" was removed.` });
+    }
+
     setAppData(prev => {
         if (!prev) return null;
-        const notif = prev.notifications.find(n => n.id === id);
-        if (notif) {
-            toast({ title: "Notification Deleted", description: `"${notif.title}" was removed.` });
-        }
         return {
             ...prev,
             notifications: prev.notifications.filter(n => n.id !== id)
@@ -79,6 +80,7 @@ export default function NotificationsPage() {
   };
   
   const handleMarkAllAsRead = () => {
+    toast({ title: "All Marked as Read" });
     setAppData(prev => {
       if (!prev) return null;
       return {
@@ -86,7 +88,6 @@ export default function NotificationsPage() {
         notifications: prev.notifications.map(n => ({...n, read: true }))
       }
     });
-    toast({ title: "All Marked as Read" });
   };
 
   const handleTestNotification = async (type: 'daily' | 'weekly' | 'goal') => {
