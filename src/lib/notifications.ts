@@ -27,9 +27,9 @@ export const scheduleDailyReminder = async (): Promise<AppNotification | null> =
             title: "👋 Daily Check-in!",
             body: "Don't forget to log your income and expenses for today to stay on track.",
             schedule: {
-                every: 'day', // This implies repetition
+                every: 'day',
                 on: {
-                    hour: 12, // 12 PM Noon
+                    hour: 12,
                     minute: 0,
                 },
             },
