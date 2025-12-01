@@ -157,98 +157,92 @@ export default function Home() {
     }
   }, [user]);
 
-  React.useEffect(() => {
-    if (isLoaded && user) {
+  // Function to generate missing monthly reports
+  const generateMissingReports = React.useCallback(() => {
+    setAppData(prevData => {
         const today = new Date();
         const lastMonth = format(subMonths(today, 1), 'yyyy-MM');
-        const hasReportForLastMonth = appData.monthlyReports.some(report => report.month === lastMonth);
-        const hasTransactionsInLastMonth = appData.transactions.some(t => format(t.date, 'yyyy-MM') === lastMonth);
+        const hasReportForLastMonth = prevData.monthlyReports.some(report => report.month === lastMonth);
+        const hasTransactionsInLastMonth = prevData.transactions.some(t => format(t.date, 'yyyy-MM') === lastMonth);
 
         if (!hasReportForLastMonth && hasTransactionsInLastMonth) {
-            setAppData(prevData => {
-                const lastMonthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === lastMonth);
-                const totalIncome = lastMonthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
-                const totalExpenses = lastMonthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+            const lastMonthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === lastMonth);
+            const totalIncome = lastMonthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+            const totalExpenses = lastMonthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
 
-                const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
-                lastMonthTransactions.filter(t => t.type === 'expense').forEach(t => {
-                    const category = prevData.categories.find(c => c.id === t.category);
-                    const label = category?.label || 'Uncategorized';
-                    if (!expenseBreakdownMap[t.category]) {
-                        expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
-                    }
-                    expenseBreakdownMap[t.category].amount += t.amount;
-                });
-
-                const newReport: MonthlyReport = {
-                    month: lastMonth,
-                    totalIncome: totalIncome,
-                    totalExpenses: totalExpenses,
-                    netSavings: totalIncome - totalExpenses,
-                    expenseBreakdown: Object.entries(expenseBreakdownMap).map(([categoryId, data]) => ({
-                        categoryId,
-                        ...data
-                    })),
-                };
-
-                const updatedReports = [...prevData.monthlyReports, newReport].sort((a, b) => b.month.localeCompare(a.month));
-                
-                toast({
-                    title: "Monthly Report Saved",
-                    description: `Your financial summary for ${format(new Date(lastMonth + '-02'), 'MMMM yyyy')} has been saved to Monthly Reports.`,
-                });
-                
-                return { ...prevData, monthlyReports: updatedReports };
+            const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
+            lastMonthTransactions.filter(t => t.type === 'expense').forEach(t => {
+                const category = prevData.categories.find(c => c.id === t.category);
+                const label = category?.label || 'Uncategorized';
+                if (!expenseBreakdownMap[t.category]) {
+                    expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
+                }
+                expenseBreakdownMap[t.category].amount += t.amount;
             });
+
+            const newReport: MonthlyReport = {
+                month: lastMonth,
+                totalIncome: totalIncome,
+                totalExpenses: totalExpenses,
+                netSavings: totalIncome - totalExpenses,
+                expenseBreakdown: Object.entries(expenseBreakdownMap).map(([categoryId, data]) => ({
+                    categoryId,
+                    ...data
+                })),
+            };
+
+            const updatedReports = [...prevData.monthlyReports, newReport].sort((a, b) => b.month.localeCompare(a.month));
+            
+            toast({
+                title: "Monthly Report Saved",
+                description: `Your financial summary for ${format(new Date(lastMonth + '-02'), 'MMMM yyyy')} has been generated.`,
+            });
+            
+            return { ...prevData, monthlyReports: updatedReports };
         }
+        return prevData; // No changes needed
+    });
+  }, [toast]);
+
+  // Run initial checks on load
+  React.useEffect(() => {
+    if (isLoaded && user) {
+        generateMissingReports();
     }
-}, [isLoaded, user, toast, appData.monthlyReports, appData.transactions, appData.categories]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoaded, user]);
 
-
-React.useEffect(() => {
+  React.useEffect(() => {
     if (isLoaded && user) {
         saveAppData(appData, user.uid);
     }
-}, [appData, isLoaded, user]);
+  }, [appData, isLoaded, user]);
 
-React.useEffect(() => {
+  React.useEffect(() => {
     if (!isLoaded || !user) return;
 
     const handleNotifications = async () => {
         const settings = appData.notificationSettings;
-        let notificationsToAdd: AppNotification[] = [];
-
-        if (settings?.enabled) {
-            if (settings.dailyReminder) {
-                const newNotif = await scheduleDailyReminder();
-                if (newNotif) notificationsToAdd.push(newNotif);
-            } else {
-                await cancelNotification(101);
-            }
-
-            if (settings.weeklySummary) {
-                const newNotif = await scheduleWeeklySummary();
-                if (newNotif) notificationsToAdd.push(newNotif);
-            } else {
-                await cancelNotification(102);
-            }
-        } else {
+        if (!settings?.enabled) {
             await cancelAllNotifications();
+            return;
         }
 
-        if (notificationsToAdd.length > 0) {
-            setAppData(prev => {
-                const existingNotifIds = new Set(prev.notifications.map(n => n.id));
-                const uniqueNewNotifs = notificationsToAdd.filter(n => !existingNotifIds.has(n.id));
-                
-                if (uniqueNewNotifs.length > 0) {
-                    return {
-                        ...prev,
-                        notifications: [...uniqueNewNotifs, ...prev.notifications].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-                    };
-                }
-                return prev;
-            });
+        const todayStr = new Date().toDateString();
+        const lastScheduledDay = localStorage.getItem('dailyReminderLastScheduled');
+
+        if (settings.dailyReminder && todayStr !== lastScheduledDay) {
+            await scheduleDailyReminder();
+            localStorage.setItem('dailyReminderLastScheduled', todayStr);
+        } else if (!settings.dailyReminder) {
+            await cancelNotification(101);
+        }
+
+        if (settings.weeklySummary) {
+            // Weekly summary logic can be simplified as it's less frequent
+            await scheduleWeeklySummary();
+        } else {
+            await cancelNotification(102);
         }
     };
     handleNotifications();
@@ -257,9 +251,11 @@ React.useEffect(() => {
 
 
     React.useEffect(() => {
-        // This effect keeps the local state `currentTab` in sync with the URL query param.
         setCurrentTab(initialTab);
-    }, [initialTab]);
+        if (initialTab === 'home' && isLoaded) {
+            generateMissingReports();
+        }
+    }, [initialTab, isLoaded, generateMissingReports]);
 
   useDriverTour({
     tourId: 'welcome-tour-session',
@@ -1534,3 +1530,5 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
+
+    
