@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { LocalNotifications, type Notification, type Schedule, type ScheduleOn } from '@capacitor/local-notifications';
@@ -148,6 +149,56 @@ export const scheduleGoalReminder = async (goal: SavingGoal): Promise<AppNotific
     }
 };
 
+export const triggerTestNotification = async (type: 'daily' | 'weekly' | 'goal'): Promise<AppNotification | null> => {
+    let notifOptions: Omit<Notification, 'id'>;
+    const notificationId = Math.floor(Math.random() * 1000) + 200; // Random ID for test
+
+    switch (type) {
+        case 'weekly':
+            notifOptions = {
+                title: "📊 DEMO: Weekly Summary",
+                body: "This is a test of your weekly summary notification.",
+                iconColor: '#67C7A3',
+            };
+            break;
+        case 'goal':
+            notifOptions = {
+                title: "🎯 DEMO: Goal Reminder",
+                body: "This is a test of a saving goal reminder.",
+                iconColor: '#E6B86A',
+            };
+            break;
+        case 'daily':
+        default:
+            notifOptions = {
+                title: "👋 DEMO: Daily Check-in",
+                body: "This is a test of your daily check-in notification.",
+                iconColor: '#67C7A3',
+            };
+            break;
+    }
+
+    try {
+        await LocalNotifications.schedule({
+            notifications: [{ ...notifOptions, id: notificationId, smallIcon: 'ic_stat_icon_config_sample' }],
+        });
+
+        console.log(`Triggered test notification: ${type}`);
+
+        return {
+            id: String(notificationId),
+            title: notifOptions.title,
+            body: notifOptions.body,
+            createdAt: new Date(),
+            read: false,
+        };
+    } catch (e) {
+        console.error(`Error triggering test notification for ${type}:`, e);
+        return null;
+    }
+};
+
+
 // New function to cancel a specific goal reminder
 export const cancelGoalReminder = async (goalId: string) => {
     const notificationId = GOAL_NOTIFICATION_ID_OFFSET + parseInt(goalId.replace(/[^0-9]/g, '').slice(-4));
@@ -160,7 +211,7 @@ export const cancelNotification = async (id: number) => {
         const pending = await LocalNotifications.getPending();
         const notificationExists = pending.notifications.some(n => n.id === id);
         if (notificationExists) {
-            await LocalNotifications.cancel({ notifications: [{ id }] });
+            await LocalNotifications.cancel({ notifications: [{ id: String(id) }] });
             console.log(`Notification with ID ${id} cancelled.`);
         }
     } catch (e) {

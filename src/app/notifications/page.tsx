@@ -3,11 +3,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Bell, Trash2, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Bell, Trash2, Eye, EyeOff, Beaker } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +24,8 @@ import type { AppData, Notification as AppNotification } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { triggerTestNotification } from "@/lib/notifications";
+
 
 export default function NotificationsPage() {
   const { user } = useAuth();
@@ -87,6 +89,33 @@ export default function NotificationsPage() {
     toast({ title: "All Marked as Read" });
   };
 
+  const handleTestNotification = async (type: 'daily' | 'weekly' | 'goal') => {
+    try {
+        const newNotif = await triggerTestNotification(type);
+        if (newNotif) {
+            setAppData(prev => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    notifications: [newNotif, ...prev.notifications]
+                }
+            });
+            toast({
+                title: "Demo Notification Triggered",
+                description: `A "${type}" style notification was sent to your device.`
+            });
+        } else {
+            throw new Error("Could not create notification object.");
+        }
+    } catch (e: any) {
+        toast({
+            title: "Failed to Trigger Demo",
+            description: e.message || "Please ensure notifications are enabled for this app.",
+            variant: "destructive"
+        });
+    }
+  };
+
 
   return (
     <div className="flex flex-col h-screen bg-background">
@@ -108,6 +137,30 @@ export default function NotificationsPage() {
 
       {/* Content Area */}
       <ScrollArea className="flex-grow p-4">
+        <Card className="mb-4 bg-secondary/30 border-dashed">
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                    <Beaker className="h-5 w-5 text-primary"/>
+                    Demo Triggers
+                </CardTitle>
+                <CardDescription className="text-xs">
+                    Use these buttons to send a test notification to your device immediately.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => handleTestNotification('daily')}>
+                    Trigger Daily Check-in
+                </Button>
+                 <Button size="sm" variant="outline" onClick={() => handleTestNotification('weekly')}>
+                    Trigger Weekly Summary
+                </Button>
+                 <Button size="sm" variant="outline" onClick={() => handleTestNotification('goal')}>
+                    Trigger Goal Reminder
+                </Button>
+            </CardContent>
+        </Card>
+
+
         {isLoaded && sortedNotifications.length === 0 && (
           <Card className="border-dashed mt-4">
             <CardContent className="p-6 text-center text-muted-foreground">
