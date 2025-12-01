@@ -395,7 +395,32 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                                              innerRadius={50} 
                                              strokeWidth={2}
                                              labelLine={false}
-                                             label={({ percent }) => `${(percent * 100).toFixed(0)}%`} 
+                                             label={({
+                                                cx,
+                                                cy,
+                                                midAngle,
+                                                innerRadius,
+                                                outerRadius,
+                                                percent,
+                                              }) => {
+                                                const RADIAN = Math.PI / 180
+                                                const radius = innerRadius + (outerRadius - innerRadius) * 0.5
+                                                const x = cx + radius * Math.cos(-midAngle * RADIAN)
+                                                const y = cy + radius * Math.sin(-midAngle * RADIAN)
+                                          
+                                                return (
+                                                  <text
+                                                    x={x}
+                                                    y={y}
+                                                    fill="hsl(var(--card-foreground))"
+                                                    textAnchor={x > cx ? 'start' : 'end'}
+                                                    dominantBaseline="central"
+                                                    className="text-xs font-semibold"
+                                                  >
+                                                    {`${(percent * 100).toFixed(0)}%`}
+                                                  </text>
+                                                )
+                                              }}
                                          >
                                               {spendingByCategory.data.map((entry) => (
                                                  <Cell key={`cell-${entry.name}`} fill={entry.fill} />
