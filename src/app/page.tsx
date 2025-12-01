@@ -157,84 +157,12 @@ export default function Home() {
     }
   }, [user]);
 
-  // Function to generate missing monthly reports for ALL past months
-  const generateMissingReports = React.useCallback(() => {
-    setAppData(prevData => {
-        const firstTransactionDate = prevData.transactions.length > 0
-            ? prevData.transactions[prevData.transactions.length - 1].date
-            : new Date();
-        const today = new Date();
-        let reportsToAdd: MonthlyReport[] = [];
-        let notificationsToShow: { title: string; description: string }[] = [];
-
-        // Iterate from the month of the first transaction to last month
-        for (
-            let d = startOfMonth(firstTransactionDate);
-            isBefore(d, startOfToday());
-            d.setMonth(d.getMonth() + 1)
-        ) {
-            const monthStr = format(d, 'yyyy-MM');
-            const hasReport = prevData.monthlyReports.some(r => r.month === monthStr);
-
-            if (!hasReport) {
-                const monthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === monthStr);
-                
-                if (monthTransactions.length > 0) {
-                    const totalIncome = monthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
-                    const totalExpenses = monthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
-
-                    const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
-                    monthTransactions.filter(t => t.type === 'expense').forEach(t => {
-                        const category = prevData.categories.find(c => c.id === t.category);
-                        const label = category?.label || 'Uncategorized';
-                        if (!expenseBreakdownMap[t.category]) {
-                            expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
-                        }
-                        expenseBreakdownMap[t.category].amount += t.amount;
-                    });
-
-                    const newReport: MonthlyReport = {
-                        month: monthStr,
-                        totalIncome,
-                        totalExpenses,
-                        netSavings: totalIncome - totalExpenses,
-                        expenseBreakdown: Object.values(expenseBreakdownMap).map(data => ({
-                            categoryId: Object.keys(expenseBreakdownMap).find(key => expenseBreakdownMap[key] === data)!,
-                            ...data
-                        })),
-                    };
-                    reportsToAdd.push(newReport);
-                    notificationsToShow.push({
-                        title: "Monthly Report Saved",
-                        description: `Your financial summary for ${format(d, 'MMMM yyyy')} has been generated.`,
-                    });
-                }
-            }
-        }
-
-        if (reportsToAdd.length > 0) {
-            // Use requestAnimationFrame to batch toast notifications
-            requestAnimationFrame(() => {
-                notificationsToShow.forEach(notif => {
-                    toast(notif);
-                });
-            });
-            const updatedReports = [...prevData.monthlyReports, ...reportsToAdd].sort((a, b) => b.month.localeCompare(a.month));
-            return { ...prevData, monthlyReports: updatedReports };
-        }
-        
-        return prevData; // No changes needed
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toast]);
-
   // Run initial checks on load
   React.useEffect(() => {
     if (isLoaded && user) {
-        generateMissingReports();
-
         // Notification scheduling logic
         const handleNotifications = async () => {
+            let newNotifications: AppNotification[] = [];
             const settings = appData.notificationSettings;
             if (!settings?.enabled) {
                 await cancelAllNotifications();
@@ -248,10 +176,7 @@ export default function Home() {
                 const newNotif = await scheduleDailyReminder();
                 if (newNotif) {
                     localStorage.setItem('dailyReminderLastScheduled', todayStr);
-                    setAppData(prev => ({
-                        ...prev,
-                        notifications: [newNotif, ...prev.notifications]
-                    }));
+                    newNotifications.push(newNotif);
                 }
             } else if (!settings.dailyReminder) {
                 await cancelNotification(101);
@@ -262,6 +187,13 @@ export default function Home() {
                 await scheduleWeeklySummary();
             } else {
                 await cancelNotification(102);
+            }
+            
+            if (newNotifications.length > 0) {
+              setAppData(prev => ({
+                ...prev,
+                notifications: [...newNotifications, ...prev.notifications]
+              }));
             }
         };
         handleNotifications();
@@ -278,10 +210,7 @@ export default function Home() {
 
     React.useEffect(() => {
         setCurrentTab(initialTab);
-        if ((initialTab === 'home' || initialTab === 'insights') && isLoaded) {
-            generateMissingReports();
-        }
-    }, [initialTab, isLoaded, generateMissingReports]);
+    }, [initialTab]);
 
   useDriverTour({
     tourId: 'welcome-tour-session',
