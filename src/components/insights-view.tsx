@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from "@/components/ui/separator";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Pie, PieChart, Cell, Sector } from 'recharts';
-import type { Transaction, Budget, Category } from '@/types';
+import type { Transaction, Budget, Category, SavingGoal } from '@/types';
 import { formatCurrency } from "@/lib/utils";
 import { TrendingUp, TrendingDown, Scale, PiggyBank, Info, BarChartHorizontalBig, LineChart, PieChart as PieIcon, CheckCircle, AlertTriangle, Medal } from 'lucide-react';
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
@@ -20,6 +20,7 @@ interface InsightsViewProps {
     budgets: Budget[];
     categories: Category[];
     monthlyIncome: number | null; // This is the *current* month's budgeted income
+    savingGoals: SavingGoal[]; // Added savingGoals
 }
 
 // Consistent colors for charts from globals.css
@@ -59,7 +60,8 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     transactions,
     budgets,
     categories,
-    monthlyIncome // Current month's budgeted income
+    monthlyIncome, // Current month's budgeted income
+    savingGoals, // Added savingGoals
 }) => {
 
     // --- Data Processing ---
@@ -104,32 +106,41 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
     // Spending by Category (Current Month) - Use top-level categories
     const spendingByCategory = React.useMemo(() => {
-        const categoryMap: Record<string, { total: number; parentLabel: string, parentId: string }> = {};
+        const categoryMap: Record<string, { total: number; label: string }> = {};
+        const savingGoalIds = new Set(savingGoals.map(sg => sg.id));
+
         currentMonthTransactions
             .filter(t => t.type === 'expense')
             .forEach((t) => {
-                const categoryInfo = categories.find(c => c.id === t.category);
-                let parentId = categoryInfo?.parentId || t.category;
-                 // For saving goals, treat them as their own top-level category in this chart
-                const isSavingGoal = budgets.find(b => b.category === parentId)?.category === 'savings';
-                if (isSavingGoal) {
-                    parentId = t.category;
-                }
-                const parentLabel = categories.find(c => c.id === parentId)?.label ?? parentId;
+                let id: string;
+                let label: string;
 
-
-                if (!categoryMap[parentId]) {
-                    categoryMap[parentId] = { total: 0, parentLabel: parentLabel, parentId: parentId };
+                if (savingGoalIds.has(t.category)) {
+                    const goal = savingGoals.find(sg => sg.id === t.category);
+                    id = t.category;
+                    label = goal?.name || "Saving Goal";
+                } else {
+                    let current = categories.find(c => c.id === t.category);
+                    while (current && current.parentId) {
+                        const parent = categories.find(c => c.id === current.parentId);
+                        if (!parent) break;
+                        current = parent;
+                    }
+                    id = current?.id || t.category;
+                    label = current?.label || id;
                 }
-                categoryMap[parentId].total += t.amount;
+
+                if (!categoryMap[id]) {
+                    categoryMap[id] = { total: 0, label };
+                }
+                categoryMap[id].total += t.amount;
             });
 
          const sortedData = Object.values(categoryMap)
-            .map(({ total, parentLabel, parentId }, index) => ({
-                name: parentLabel, 
+            .map(({ total, label }, index) => ({
+                name: label, 
                 value: total,
                 fill: CHART_COLORS_SHADCN[index % CHART_COLORS_SHADCN.length], 
-                category: parentId, 
             }))
             .sort((a, b) => b.value - a.value); 
 
@@ -140,7 +151,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
         return { data: sortedData, config: pieChartConfig };
 
-    }, [currentMonthTransactions, categories, budgets]);
+    }, [currentMonthTransactions, categories, savingGoals]);
 
     const budgetVsActualData = React.useMemo(() => {
         return currentMonthBudgets
@@ -403,5 +414,3 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
         </div>
     );
 };
-
-    

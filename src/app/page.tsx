@@ -1302,6 +1302,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                         budgets={budgets}
                         categories={categories}
                         monthlyIncome={monthlyIncome}
+                        savingGoals={savingGoals}
                     />
                  </div>
              )}
@@ -1485,5 +1486,3 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
-
-    
