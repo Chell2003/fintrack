@@ -13,7 +13,7 @@ import BudgetCard from "@/components/budget-card";
 import TransactionListItem from "@/components/transaction-list-item";
 import { SpendingChart } from "@/components/spending-chart";
 import type { Transaction, Budget, Category, AppData, SavingGoal, TransactionType, MonthlyReport, NotificationSettings, Notification as AppNotification } from "@/types";
-import { format, isToday, isYesterday, startOfMonth, subMonths, endOfMonth, parseISO, startOfDay, endOfDay } from 'date-fns';
+import { format, isToday, isYesterday, startOfMonth, subMonths, endOfMonth, parseISO, startOfDay, endOfDay, isBefore, startOfToday } from 'date-fns';
 import { loadAppData, saveAppData, defaultAppData } from "@/lib/storage";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -157,57 +157,114 @@ export default function Home() {
     }
   }, [user]);
 
-  // Function to generate missing monthly reports
+  // Function to generate missing monthly reports for ALL past months
   const generateMissingReports = React.useCallback(() => {
     setAppData(prevData => {
+        const firstTransactionDate = prevData.transactions.length > 0
+            ? prevData.transactions[prevData.transactions.length - 1].date
+            : new Date();
         const today = new Date();
-        const lastMonth = format(subMonths(today, 1), 'yyyy-MM');
-        const hasReportForLastMonth = prevData.monthlyReports.some(report => report.month === lastMonth);
-        const hasTransactionsInLastMonth = prevData.transactions.some(t => format(t.date, 'yyyy-MM') === lastMonth);
+        let reportsToAdd: MonthlyReport[] = [];
+        let notificationsToShow: { title: string; description: string }[] = [];
 
-        if (!hasReportForLastMonth && hasTransactionsInLastMonth) {
-            const lastMonthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === lastMonth);
-            const totalIncome = lastMonthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
-            const totalExpenses = lastMonthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+        // Iterate from the month of the first transaction to last month
+        for (
+            let d = startOfMonth(firstTransactionDate);
+            isBefore(d, startOfToday());
+            d.setMonth(d.getMonth() + 1)
+        ) {
+            const monthStr = format(d, 'yyyy-MM');
+            const hasReport = prevData.monthlyReports.some(r => r.month === monthStr);
 
-            const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
-            lastMonthTransactions.filter(t => t.type === 'expense').forEach(t => {
-                const category = prevData.categories.find(c => c.id === t.category);
-                const label = category?.label || 'Uncategorized';
-                if (!expenseBreakdownMap[t.category]) {
-                    expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
+            if (!hasReport) {
+                const monthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === monthStr);
+                
+                if (monthTransactions.length > 0) {
+                    const totalIncome = monthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+                    const totalExpenses = monthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+
+                    const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
+                    monthTransactions.filter(t => t.type === 'expense').forEach(t => {
+                        const category = prevData.categories.find(c => c.id === t.category);
+                        const label = category?.label || 'Uncategorized';
+                        if (!expenseBreakdownMap[t.category]) {
+                            expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
+                        }
+                        expenseBreakdownMap[t.category].amount += t.amount;
+                    });
+
+                    const newReport: MonthlyReport = {
+                        month: monthStr,
+                        totalIncome,
+                        totalExpenses,
+                        netSavings: totalIncome - totalExpenses,
+                        expenseBreakdown: Object.values(expenseBreakdownMap).map(data => ({
+                            categoryId: Object.keys(expenseBreakdownMap).find(key => expenseBreakdownMap[key] === data)!,
+                            ...data
+                        })),
+                    };
+                    reportsToAdd.push(newReport);
+                    notificationsToShow.push({
+                        title: "Monthly Report Saved",
+                        description: `Your financial summary for ${format(d, 'MMMM yyyy')} has been generated.`,
+                    });
                 }
-                expenseBreakdownMap[t.category].amount += t.amount;
-            });
+            }
+        }
 
-            const newReport: MonthlyReport = {
-                month: lastMonth,
-                totalIncome: totalIncome,
-                totalExpenses: totalExpenses,
-                netSavings: totalIncome - totalExpenses,
-                expenseBreakdown: Object.entries(expenseBreakdownMap).map(([categoryId, data]) => ({
-                    categoryId,
-                    ...data
-                })),
-            };
-
-            const updatedReports = [...prevData.monthlyReports, newReport].sort((a, b) => b.month.localeCompare(a.month));
-            
-            toast({
-                title: "Monthly Report Saved",
-                description: `Your financial summary for ${format(new Date(lastMonth + '-02'), 'MMMM yyyy')} has been generated.`,
+        if (reportsToAdd.length > 0) {
+            // Use requestAnimationFrame to batch toast notifications
+            requestAnimationFrame(() => {
+                notificationsToShow.forEach(notif => {
+                    toast(notif);
+                });
             });
-            
+            const updatedReports = [...prevData.monthlyReports, ...reportsToAdd].sort((a, b) => b.month.localeCompare(a.month));
             return { ...prevData, monthlyReports: updatedReports };
         }
+        
         return prevData; // No changes needed
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toast]);
 
   // Run initial checks on load
   React.useEffect(() => {
     if (isLoaded && user) {
         generateMissingReports();
+
+        // Notification scheduling logic
+        const handleNotifications = async () => {
+            const settings = appData.notificationSettings;
+            if (!settings?.enabled) {
+                await cancelAllNotifications();
+                return;
+            }
+
+            const todayStr = new Date().toDateString();
+            const dailyReminderScheduled = localStorage.getItem('dailyReminderLastScheduled') === todayStr;
+
+            if (settings.dailyReminder && !dailyReminderScheduled) {
+                const newNotif = await scheduleDailyReminder();
+                if (newNotif) {
+                    localStorage.setItem('dailyReminderLastScheduled', todayStr);
+                    setAppData(prev => ({
+                        ...prev,
+                        notifications: [newNotif, ...prev.notifications]
+                    }));
+                }
+            } else if (!settings.dailyReminder) {
+                await cancelNotification(101);
+            }
+
+            // Simplified weekly summary logic
+            if (settings.weeklySummary) {
+                await scheduleWeeklySummary();
+            } else {
+                await cancelNotification(102);
+            }
+        };
+        handleNotifications();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, user]);
@@ -218,41 +275,10 @@ export default function Home() {
     }
   }, [appData, isLoaded, user]);
 
-  React.useEffect(() => {
-    if (!isLoaded || !user) return;
-
-    const handleNotifications = async () => {
-        const settings = appData.notificationSettings;
-        if (!settings?.enabled) {
-            await cancelAllNotifications();
-            return;
-        }
-
-        const todayStr = new Date().toDateString();
-        const lastScheduledDay = localStorage.getItem('dailyReminderLastScheduled');
-
-        if (settings.dailyReminder && todayStr !== lastScheduledDay) {
-            await scheduleDailyReminder();
-            localStorage.setItem('dailyReminderLastScheduled', todayStr);
-        } else if (!settings.dailyReminder) {
-            await cancelNotification(101);
-        }
-
-        if (settings.weeklySummary) {
-            // Weekly summary logic can be simplified as it's less frequent
-            await scheduleWeeklySummary();
-        } else {
-            await cancelNotification(102);
-        }
-    };
-    handleNotifications();
-// eslint-disable-next-line react-hooks/exhaustive-deps
-}, [isLoaded, user, appData.notificationSettings]);
-
 
     React.useEffect(() => {
         setCurrentTab(initialTab);
-        if (initialTab === 'home' && isLoaded) {
+        if ((initialTab === 'home' || initialTab === 'insights') && isLoaded) {
             generateMissingReports();
         }
     }, [initialTab, isLoaded, generateMissingReports]);
