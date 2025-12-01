@@ -153,12 +153,17 @@ export const triggerTestNotification = async (type: 'daily' | 'weekly' | 'goal')
     let notifOptions: Omit<Notification, 'id'>;
     const notificationId = Math.floor(Math.random() * 1000) + 200; // Random ID for test
 
+    const schedule = {
+        at: new Date(Date.now() + 1000), // Fire 1 second from now
+    };
+
     switch (type) {
         case 'weekly':
             notifOptions = {
                 title: "📊 DEMO: Weekly Summary",
                 body: "This is a test of your weekly summary notification.",
                 iconColor: '#67C7A3',
+                schedule,
             };
             break;
         case 'goal':
@@ -166,6 +171,7 @@ export const triggerTestNotification = async (type: 'daily' | 'weekly' | 'goal')
                 title: "🎯 DEMO: Goal Reminder",
                 body: "This is a test of a saving goal reminder.",
                 iconColor: '#E6B86A',
+                schedule,
             };
             break;
         case 'daily':
@@ -174,6 +180,7 @@ export const triggerTestNotification = async (type: 'daily' | 'weekly' | 'goal')
                 title: "👋 DEMO: Daily Check-in",
                 body: "This is a test of your daily check-in notification.",
                 iconColor: '#67C7A3',
+                schedule,
             };
             break;
     }
