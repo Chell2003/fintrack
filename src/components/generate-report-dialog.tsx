@@ -4,7 +4,6 @@
 import * as React from "react";
 import { format } from "date-fns";
 import { Calendar as CalendarIcon } from "lucide-react";
-import { DateRange } from "react-day-picker";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -36,13 +35,11 @@ export function GenerateReportDialog({
   onGenerate,
 }: GenerateReportDialogProps) {
   const { toast } = useToast();
-  const [date, setDate] = React.useState<DateRange | undefined>({
-    from: undefined,
-    to: undefined,
-  });
+  const [fromDate, setFromDate] = React.useState<Date | undefined>();
+  const [toDate, setToDate] = React.useState<Date | undefined>();
 
   const handleGenerateClick = () => {
-    if (!date?.from || !date?.to) {
+    if (!fromDate || !toDate) {
       toast({
         title: "Invalid Date Range",
         description: "Please select both a start and an end date.",
@@ -50,12 +47,13 @@ export function GenerateReportDialog({
       });
       return;
     }
-    onGenerate(date.from, date.to);
+    onGenerate(fromDate, toDate);
   };
 
   React.useEffect(() => {
     if (open) {
-      setDate({ from: undefined, to: undefined });
+      setFromDate(undefined);
+      setToDate(undefined);
     }
   }, [open]);
 
@@ -65,45 +63,63 @@ export function GenerateReportDialog({
         <DialogHeader>
           <DialogTitle>Generate Custom Report</DialogTitle>
           <DialogDescription>
-            Select a date range to generate a financial report.
+            Select a start and end date to generate a financial report.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
-          <div className="grid gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <Popover>
               <PopoverTrigger asChild>
                 <Button
-                  id="date"
+                  id="date-from"
                   variant={"outline"}
                   className={cn(
                     "w-full justify-start text-left font-normal",
-                    !date && "text-muted-foreground"
+                    !fromDate && "text-muted-foreground"
                   )}
                 >
                   <CalendarIcon className="mr-2 h-4 w-4" />
-                  {date?.from ? (
-                    date.to ? (
-                      <>
-                        {format(date.from, "LLL dd, y")} -{" "}
-                        {format(date.to, "LLL dd, y")}
-                      </>
-                    ) : (
-                      format(date.from, "LLL dd, y")
-                    )
-                  ) : (
-                    <span>Pick a date range</span>
-                  )}
+                  {fromDate ? format(fromDate, "LLL dd, y") : <span>Start date</span>}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="start">
                 <Calendar
                   initialFocus
-                  mode="range"
-                  defaultMonth={date?.from}
-                  selected={date}
-                  onSelect={setDate}
+                  mode="single"
+                  selected={fromDate}
+                  onSelect={(date) => {
+                    setFromDate(date);
+                    if (date && toDate && date > toDate) {
+                      setToDate(date);
+                    }
+                  }}
                   numberOfMonths={1}
                   disabled={(day) => day > new Date()}
+                />
+              </PopoverContent>
+            </Popover>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  id="date-to"
+                  variant={"outline"}
+                  className={cn(
+                    "w-full justify-start text-left font-normal",
+                    !toDate && "text-muted-foreground"
+                  )}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {toDate ? format(toDate, "LLL dd, y") : <span>End date</span>}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  initialFocus
+                  mode="single"
+                  selected={toDate}
+                  onSelect={setToDate}
+                  numberOfMonths={1}
+                  disabled={(day) => (fromDate ? day < fromDate : day > new Date()) || day > new Date()}
                 />
               </PopoverContent>
             </Popover>
