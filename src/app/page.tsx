@@ -51,6 +51,7 @@ import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification, scheduleGoalReminder, cancelGoalReminder } from "@/lib/notifications";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 
 interface CategoryOrGoalDisplayForReceipt {
@@ -157,9 +158,67 @@ export default function Home() {
     }
   }, [user]);
 
+  const generateMissingReports = React.useCallback(() => {
+      if (!isLoaded || !user) return;
+  
+      setAppData(prevData => {
+          const processedMonths = new Set(prevData.monthlyReports.map(r => r.month));
+          const transactionMonths = new Set(prevData.transactions.map(t => format(t.date, 'yyyy-MM')));
+          const todayMonth = format(new Date(), 'yyyy-MM');
+          let newReports: MonthlyReport[] = [];
+  
+          transactionMonths.forEach(month => {
+              if (month < todayMonth && !processedMonths.has(month)) {
+                  // Found a past month with transactions but no report
+                  const monthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === month);
+                  if (monthTransactions.length > 0) {
+                      const totalIncome = monthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+                      const totalExpenses = monthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+  
+                      const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
+                      monthTransactions.filter(t => t.type === 'expense').forEach(t => {
+                          const category = prevData.categories.find(c => c.id === t.category);
+                          const label = category?.label || 'Uncategorized';
+                          if (!expenseBreakdownMap[t.category]) {
+                              expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
+                          }
+                          expenseBreakdownMap[t.category].amount += t.amount;
+                      });
+  
+                      const newReport: MonthlyReport = {
+                          month: month,
+                          totalIncome,
+                          totalExpenses,
+                          netSavings: totalIncome - totalExpenses,
+                          expenseBreakdown: Object.entries(expenseBreakdownMap).map(([categoryId, data]) => ({ categoryId, ...data })),
+                      };
+                      newReports.push(newReport);
+                  }
+              }
+          });
+  
+          if (newReports.length > 0) {
+              const updatedReports = [...prevData.monthlyReports, ...newReports].sort((a, b) => b.month.localeCompare(a.month));
+              
+              requestAnimationFrame(() => {
+                toast({
+                    title: "Monthly Reports Saved",
+                    description: `${newReports.length} new monthly summary/summaries have been generated and saved.`,
+                });
+              });
+              
+              return { ...prevData, monthlyReports: updatedReports };
+          }
+          
+          return prevData; // No changes
+      });
+  }, [isLoaded, user, toast]);
+
   // Run initial checks on load
   React.useEffect(() => {
     if (isLoaded && user) {
+        generateMissingReports();
+
         // Notification scheduling logic
         const handleNotifications = async () => {
             let newNotifications: AppNotification[] = [];
@@ -199,7 +258,7 @@ export default function Home() {
         handleNotifications();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, user]);
+  }, [isLoaded, user, appData.notificationSettings]);
 
   React.useEffect(() => {
     if (isLoaded && user) {
@@ -209,8 +268,11 @@ export default function Home() {
 
 
     React.useEffect(() => {
+        if(currentTab === 'home' || currentTab === 'insights') {
+            generateMissingReports();
+        }
         setCurrentTab(initialTab);
-    }, [initialTab]);
+    }, [initialTab, currentTab, generateMissingReports]);
 
   useDriverTour({
     tourId: 'welcome-tour-session',
@@ -1309,18 +1371,30 @@ const openEditBudgetDialog = (budgetId: string) => {
          </TabsContent>
 
         {/* Global Transaction FAB (Visible on Home and Transactions tabs) */}
-        {(currentTab === 'home' || currentTab === 'transactions') && monthlyIncome !== null && monthlyIncome > 0 && (incomeCategories.length > 0 || hasExpenseBudgetsSet) && (
+        {(currentTab === 'home' || currentTab === 'transactions') && (
             <div id="add-transaction-button" className="fixed bottom-20 right-4 z-10 animate-bounce-in">
                 <Popover open={isAddMenuOpen} onOpenChange={setIsAddMenuOpen}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            size="icon"
-                            className="rounded-full h-14 w-14 shadow-lg bg-primary hover:bg-primary/90 active:scale-95 transition-transform"
-                            aria-label="Add Transaction Menu"
-                        >
-                            <PlusCircle className="h-6 w-6" />
-                        </Button>
-                    </PopoverTrigger>
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <PopoverTrigger asChild>
+                                    <Button
+                                        size="icon"
+                                        className="rounded-full h-14 w-14 shadow-lg bg-primary hover:bg-primary/90 active:scale-95 transition-transform disabled:bg-muted disabled:cursor-not-allowed"
+                                        aria-label="Add Transaction Menu"
+                                        disabled={!monthlyIncome || monthlyIncome <= 0}
+                                    >
+                                        <PlusCircle className="h-6 w-6" />
+                                    </Button>
+                                </PopoverTrigger>
+                            </TooltipTrigger>
+                            {(!monthlyIncome || monthlyIncome <= 0) && (
+                                <TooltipContent side="left" className="mb-2">
+                                    <p>Set your income on the Home tab first.</p>
+                                </TooltipContent>
+                            )}
+                        </Tooltip>
+                    </TooltipProvider>
                     <PopoverContent className="w-56 p-2 rounded-xl shadow-xl" side="top" align="end" sideOffset={10}>
                         <div className="grid gap-1">
                             <Button
