@@ -3,10 +3,13 @@
 "use client";
 
 import { LocalNotifications, type Notification, type Schedule, type ScheduleOn } from '@capacitor/local-notifications';
-import type { Notification as AppNotification, SavingGoal } from '@/types'; // Import our app's Notification type
+import type { Notification as AppNotification, SavingGoal, Transaction } from '@/types'; // Import our app's Notification type
+import { formatCurrency } from './utils';
 
 const DAILY_REMINDER_ID = 101;
 const WEEKLY_SUMMARY_ID = 102;
+const TRANSACTION_NOTIFICATION_ID_OFFSET = 20000;
+
 
 // We'll use a high number range for goal IDs to avoid conflicts.
 // This assumes we won't have more than 9000 goals, which is a safe bet.
@@ -30,7 +33,7 @@ export const scheduleDailyReminder = async (): Promise<AppNotification | null> =
             schedule: {
                 every: 'day',
                 on: {
-                    hour: 12,
+                    hour: 20,
                     minute: 0,
                 },
             },
@@ -202,6 +205,27 @@ export const triggerTestNotification = async (type: 'daily' | 'weekly' | 'goal')
     } catch (e) {
         console.error(`Error triggering test notification for ${type}:`, e);
         return null;
+    }
+};
+
+export const triggerTransactionNotification = async (transaction: Transaction, categoryLabel: string): Promise<void> => {
+    try {
+        const title = transaction.type === 'income' ? 'Income Logged' : 'Expense Logged';
+        const body = `${categoryLabel}: ${formatCurrency(transaction.amount)}`;
+        const notificationId = TRANSACTION_NOTIFICATION_ID_OFFSET + Math.floor(Math.random() * 9999);
+
+        await LocalNotifications.schedule({
+            notifications: [{
+                id: notificationId,
+                title,
+                body,
+                schedule: { at: new Date(Date.now() + 500) }, // Schedule 0.5s in the future
+                smallIcon: 'ic_stat_icon_config_sample',
+                iconColor: transaction.type === 'income' ? '#E6B86A' : '#67C7A3'
+            }]
+        });
+    } catch (e) {
+        console.error("Error triggering transaction notification:", e);
     }
 };
 

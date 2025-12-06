@@ -50,7 +50,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
-import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification, scheduleGoalReminder, cancelGoalReminder } from "@/lib/notifications";
+import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification, scheduleGoalReminder, cancelGoalReminder, triggerTransactionNotification } from "@/lib/notifications";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 
@@ -163,12 +163,18 @@ export default function Home() {
   
       setAppData(prevData => {
           const processedMonths = new Set(prevData.monthlyReports.map(r => r.month));
-          const transactionMonths = new Set(prevData.transactions.map(t => format(t.date, 'yyyy-MM')));
-          const todayMonth = format(new Date(), 'yyyy-MM');
+          
+          // Get all unique months from transactions that are in the past
+          const transactionMonths = new Set(
+              prevData.transactions
+                  .map(t => format(t.date, 'yyyy-MM'))
+                  .filter(month => month < format(startOfToday(), 'yyyy-MM'))
+          );
+
           let newReports: MonthlyReport[] = [];
   
           transactionMonths.forEach(month => {
-              if (month < todayMonth && !processedMonths.has(month)) {
+              if (!processedMonths.has(month)) {
                   // Found a past month with transactions but no report
                   const monthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === month);
                   if (monthTransactions.length > 0) {
@@ -200,11 +206,9 @@ export default function Home() {
           if (newReports.length > 0) {
               const updatedReports = [...prevData.monthlyReports, ...newReports].sort((a, b) => b.month.localeCompare(a.month));
               
-              requestAnimationFrame(() => {
-                toast({
-                    title: "Monthly Reports Saved",
-                    description: `${newReports.length} new monthly summary/summaries have been generated and saved.`,
-                });
+              toast({
+                  title: "Monthly Reports Saved",
+                  description: `${newReports.length} new monthly summary/summaries have been generated and saved.`,
               });
               
               return { ...prevData, monthlyReports: updatedReports };
@@ -405,14 +409,14 @@ export default function Home() {
   }, [transactions, appData.monthlyIncome, currentMonth, isLoaded, categories, user, appData.budgets, appData.savingGoals]);
 
 
-  const handleSaveTransaction = (transactionData: Transaction) => {
+  const handleSaveTransaction = async (transactionData: Transaction) => {
     let toastTitle = "";
     let toastMessageDescription = "";
     let validTransaction = true;
     let isUpdate = false;
     let originalTransactionIfUpdate: Transaction | undefined = undefined;
-    let updatedSavingGoals: SavingGoal[] | undefined = undefined;
-
+    
+    // Use a function for setAppData to ensure we have the latest state
     setAppData(prev => {
         const existingIndex = prev.transactions.findIndex(t => t.id === transactionData.id);
         isUpdate = existingIndex > -1;
@@ -443,6 +447,7 @@ export default function Home() {
         }
         updatedTransactions.sort((a, b) => b.date.getTime() - a.date.getTime());
         
+        let updatedSavingGoals = prev.savingGoals;
         if (targetSavingGoal && transactionData.type === 'expense') {
             let amountChange = transactionData.amount;
             if (isUpdate && originalTransactionIfUpdate?.category === targetSavingGoal.id && originalTransactionIfUpdate.type === 'expense') {
@@ -459,25 +464,33 @@ export default function Home() {
         return {
             ...prev,
             transactions: updatedTransactions,
-            savingGoals: updatedSavingGoals || prev.savingGoals,
+            savingGoals: updatedSavingGoals,
         };
     });
 
-    requestAnimationFrame(() => {
-        if (!validTransaction) {
-            toast({ title: toastTitle, description: toastMessageDescription, variant: "destructive" });
-            return;
-        }
-        const targetSavingGoal = appData.savingGoals.find(sg => sg.id === transactionData.category);
+    // Handle side effects after state update
+    if (!validTransaction) {
+        toast({ title: toastTitle, description: toastMessageDescription, variant: "destructive" });
+        return;
+    }
+    
+    const targetSavingGoal = appData.savingGoals.find(sg => sg.id === transactionData.category);
+    const categoryLabel = targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transactionData.category, categories)?.label ?? transactionData.category);
 
-        if (isUpdate) {
-            toast({ title: "Transaction Updated", description: `Transaction for ${targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transactionData.category, categories)?.label ?? transactionData.category)} updated.` });
-        } else {
-            toast({ title: "Transaction Added", description: `${transactionData.type === 'income' ? 'Income' : (targetSavingGoal ? 'Allocation to' : 'Expense')} of ${formatCurrency(transactionData.amount)} logged for ${targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transactionData.category, categories)?.label ?? transactionData.category)}.` });
+    if (isUpdate) {
+        toast({ title: "Transaction Updated", description: `Transaction for ${categoryLabel} updated.` });
+    } else {
+        toast({ title: "Transaction Added", description: `${transactionData.type === 'income' ? 'Income' : (targetSavingGoal ? 'Allocation to' : 'Expense')} of ${formatCurrency(transactionData.amount)} logged for ${categoryLabel}.` });
+        
+        // Trigger notification if setting is enabled
+        if (appData.notificationSettings.enabled && appData.notificationSettings.transactionNotifications) {
+            await triggerTransactionNotification(transactionData, categoryLabel);
         }
-    });
+    }
+    
     setEditingTransaction(null);
   };
+
 
   const handleDeleteTransaction = (transactionId: string) => {
     const transaction = transactions.find(t => t.id === transactionId);
@@ -506,9 +519,7 @@ export default function Home() {
             savingGoals: updatedSavingGoalsData,
         };
     });
-    requestAnimationFrame(() => {
-        toast({ title: "Transaction Deleted", description: toastMessage });
-    });
+    toast({ title: "Transaction Deleted", description: toastMessage });
     setTransactionToDelete(null);
   };
 
@@ -533,9 +544,7 @@ export default function Home() {
     }
 
      if (budgetData.category !== 'savings' && (budgetData.percentage === undefined || budgetData.percentage <=0)) {
-         requestAnimationFrame(() => {
-             toast({ title: "Invalid Budget", description: "Budget percentage must be a positive value for expense categories.", variant: "destructive" });
-         });
+         toast({ title: "Invalid Budget", description: "Budget percentage must be a positive value for expense categories.", variant: "destructive" });
          return;
      }
 
@@ -596,27 +605,25 @@ export default function Home() {
         return { ...prev, budgets: updatedBudgets };
     });
 
-    requestAnimationFrame(() => {
-        toast({ title: toastTitle, description: toastMessageDescription });
+    toast({ title: toastTitle, description: toastMessageDescription });
 
-        if (needsCategoryWarning) {
-             const needsPercentage = appData.budgets
-                .filter(b => categories.find(c => c.id === b.category && (
-                    c.label.toLowerCase().includes('housing') ||
-                    c.label.toLowerCase().includes('groceries') ||
-                    c.label.toLowerCase().includes('transport') ||
-                    c.label.toLowerCase().includes('bill'))
-                ) && b.month === currentMonth && b.percentage !== undefined)
-                .reduce((sum, b) => sum + (b.percentage ?? 0), 0);
+    if (needsCategoryWarning) {
+         const needsPercentage = appData.budgets
+            .filter(b => categories.find(c => c.id === b.category && (
+                c.label.toLowerCase().includes('housing') ||
+                c.label.toLowerCase().includes('groceries') ||
+                c.label.toLowerCase().includes('transport') ||
+                c.label.toLowerCase().includes('bill'))
+            ) && b.month === currentMonth && b.percentage !== undefined)
+            .reduce((sum, b) => sum + (b.percentage ?? 0), 0);
 
-            toast({
-                title: "Budget Reminder",
-                description: `Your 'Needs' categories now represent ${needsPercentage.toFixed(1)}% of your income, exceeding the recommended 50%. Consider reviewing your allocations.`,
-                variant: "default",
-                duration: 7000,
-            });
-        }
-    });
+        toast({
+            title: "Budget Reminder",
+            description: `Your 'Needs' categories now represent ${needsPercentage.toFixed(1)}% of your income, exceeding the recommended 50%. Consider reviewing your allocations.`,
+            variant: "default",
+            duration: 7000,
+        });
+    }
     setEditingBudget(null);
 };
 
@@ -625,18 +632,14 @@ const handleDeleteBudget = (budgetId: string) => {
     if (!budget) return;
 
     if (budget.category === 'savings') {
-        requestAnimationFrame(() => {
-            toast({ title: "Cannot Delete", description: "The 'Savings' budget cannot be deleted.", variant: "destructive" });
-        });
+        toast({ title: "Cannot Delete", description: "The 'Savings' budget cannot be deleted.", variant: "destructive" });
         setBudgetToDelete(null);
         return;
     }
 
     const hasTransactions = transactions.some(t => t.category === budget.category && format(t.date, 'yyyy-MM') === budget.month && t.type === 'expense');
     if (hasTransactions) {
-         requestAnimationFrame(() => {
-            toast({ title: "Cannot Delete", description: `Budget for '${getCategoryById(budget.category, categories)?.label}' has associated transactions this month.`, variant: "destructive" });
-        });
+         toast({ title: "Cannot Delete", description: `Budget for '${getCategoryById(budget.category, categories)?.label}' has associated transactions this month.`, variant: "destructive" });
         setBudgetToDelete(null);
         return;
     }
@@ -645,9 +648,7 @@ const handleDeleteBudget = (budgetId: string) => {
         ...prev,
         budgets: prev.budgets.filter(b => b.id !== budgetId)
     }));
-    requestAnimationFrame(() => {
-        toast({ title: "Budget Deleted", description: `Budget for ${getCategoryById(budget.category, categories)?.label} removed.` });
-    });
+    toast({ title: "Budget Deleted", description: `Budget for ${getCategoryById(budget.category, categories)?.label} removed.` });
     setBudgetToDelete(null);
 };
 
@@ -657,24 +658,18 @@ const openEditBudgetDialog = (budgetId: string) => {
         setEditingBudget(budgetToEdit);
         setIsAddBudgetDialogOpen(true);
     } else if (budgetToEdit && budgetToEdit.category === 'savings') {
-         requestAnimationFrame(() => {
-            toast({title: "Info", description: "The Savings budget limit is auto-calculated and cannot be edited directly. Its percentage is not set by the user."})
-        });
+         toast({title: "Info", description: "The Savings budget limit is auto-calculated and cannot be edited directly. Its percentage is not set by the user."})
     }
 };
 
  const handleSetIncome = () => {
     const incomeValue = parseFloat(tempIncome);
     if (isNaN(incomeValue) || incomeValue <= 0) {
-        requestAnimationFrame(() => {
-            toast({ title: "Invalid Income", description: "Please enter a valid positive number for your estimated monthly income.", variant: "destructive" });
-        });
+        toast({ title: "Invalid Income", description: "Please enter a valid positive number for your estimated monthly income.", variant: "destructive" });
         return;
     }
     setAppData(prev => ({ ...prev, monthlyIncome: incomeValue }));
-    requestAnimationFrame(() => {
-        toast({ title: "Monthly Income Set", description: `Your estimated monthly income is now ${formatCurrency(incomeValue)}.` });
-    });
+    toast({ title: "Monthly Income Set", description: `Your estimated monthly income is now ${formatCurrency(incomeValue)}.` });
 };
 
   const getCategoryById = React.useCallback((id: string, cats: Category[]): Category | undefined => {
@@ -818,18 +813,18 @@ const openEditBudgetDialog = (budgetId: string) => {
             .reduce((sum, g) => sum + (g.percentageAllocation ?? 0), 0);
 
         if (newPercentage < 0) {
-            requestAnimationFrame(() => toast({ title: "Invalid Percentage", description: `Percentage cannot be negative.`, variant: "destructive" }));
+            toast({ title: "Invalid Percentage", description: `Percentage cannot be negative.`, variant: "destructive" });
             return;
         }
         
         if (currentTotalAllocatedToOtherGoals + newPercentage > 100.05) { 
             const maxAllowedForThisGoal = Math.max(0, parseFloat((100 - currentTotalAllocatedToOtherGoals).toFixed(1)));
-            requestAnimationFrame(() => toast({
+            toast({
                 title: "Allocation Limit Exceeded",
                 description: `Cannot allocate ${newPercentage}%. Total allocation would exceed 100% of savings budget. Max available for this goal: ${maxAllowedForThisGoal}%`,
                 variant: "destructive",
                 duration: 7000
-            }));
+            });
              return;
         }
 
@@ -869,9 +864,7 @@ const openEditBudgetDialog = (budgetId: string) => {
             scheduleGoalReminder(goalToSave);
 
             if (toastMessageTitle) {
-                requestAnimationFrame(() => {
-                    toast({ title: toastMessageTitle, description: toastMessageDescription });
-                });
+                toast({ title: toastMessageTitle, description: toastMessageDescription });
             }
             return { ...prev, savingGoals: goals };
         });
@@ -889,9 +882,7 @@ const openEditBudgetDialog = (budgetId: string) => {
             ...prev,
             savingGoals: prev.savingGoals.filter(g => g.id !== goalId)
         }));
-         requestAnimationFrame(() => {
-            toast({ title: "Goal Deleted", description: `Saving goal "${goalToDelete.name}" removed.` });
-        });
+         toast({ title: "Goal Deleted", description: `Saving goal "${goalToDelete.name}" removed.` });
         setGoalToDelete(null);
     };
 

@@ -68,6 +68,7 @@ const defaultNotificationSettings: NotificationSettings = {
     enabled: false, // Default to false, user must opt-in
     dailyReminder: true,
     weeklySummary: true,
+    transactionNotifications: false, // Default to false
 };
 
 

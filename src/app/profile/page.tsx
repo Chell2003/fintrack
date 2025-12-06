@@ -109,7 +109,7 @@ export default function ProfilePage() {
   const [newUsername, setNewUsername] = React.useState(user?.displayName || "");
   const [usernameError, setUsernameError] = React.useState<string | null>(null);
 
-  const [notificationSettings, setNotificationSettings] = React.useState<NotificationSettings>({ enabled: false, dailyReminder: true, weeklySummary: true });
+  const [notificationSettings, setNotificationSettings] = React.useState<NotificationSettings>({ enabled: false, dailyReminder: true, weeklySummary: true, transactionNotifications: false });
 
   React.useEffect(() => {
     setMounted(true);
@@ -118,7 +118,7 @@ export default function ProfilePage() {
     }
     if (user) {
         const data = loadAppData(user.uid);
-        setNotificationSettings(data.notificationSettings || { enabled: false, dailyReminder: true, weeklySummary: true });
+        setNotificationSettings(data.notificationSettings || { enabled: false, dailyReminder: true, weeklySummary: true, transactionNotifications: false });
     }
   }, [user]);
 
@@ -332,6 +332,16 @@ export default function ProfilePage() {
                                         id="weekly-summary"
                                         checked={notificationSettings.weeklySummary}
                                         onCheckedChange={(checked) => updateNotificationSettings({ ...notificationSettings, weeklySummary: checked })}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="transaction-notifications" className="text-sm text-muted-foreground">
+                                        Transaction Notifications
+                                    </Label>
+                                    <Switch
+                                        id="transaction-notifications"
+                                        checked={notificationSettings.transactionNotifications}
+                                        onCheckedChange={(checked) => updateNotificationSettings({ ...notificationSettings, transactionNotifications: checked })}
                                     />
                                 </div>
                             </div>

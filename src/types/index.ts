@@ -66,6 +66,7 @@ export interface NotificationSettings {
   enabled: boolean;
   dailyReminder: boolean;
   weeklySummary: boolean;
+  transactionNotifications: boolean;
 }
 
 export interface Notification {
