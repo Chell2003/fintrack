@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import type { Transaction, Category, SavingGoal } from '@/types';
 import { cn, formatCurrency } from '@/lib/utils';
 import { getCategoryIconComponent } from '@/components/category-icon';
-import { TrendingUp, Paperclip, Edit, Trash2, MoreVertical } from 'lucide-react'; 
+import { TrendingUp, Paperclip, Edit, MoreVertical } from 'lucide-react'; 
 import { Button } from "@/components/ui/button"; 
 import {
   DropdownMenu,
@@ -107,9 +107,6 @@ const TransactionListItem: FC<TransactionListItemProps> = ({ transaction, catego
                 <DropdownMenuItem onClick={() => onEdit(transaction.id)}>
                     <Edit className="mr-2 h-4 w-4" /> Edit
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onDelete(transaction.id)} className="text-destructive focus:bg-destructive/10 focus:text-destructive">
-                    <Trash2 className="mr-2 h-4 w-4" /> Delete
-                </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -118,3 +115,5 @@ const TransactionListItem: FC<TransactionListItemProps> = ({ transaction, catego
 };
 
 export default TransactionListItem;
+
+    

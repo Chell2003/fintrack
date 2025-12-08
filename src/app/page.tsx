@@ -113,7 +113,6 @@ export default function Home() {
   const [isLoaded, setIsLoaded] = React.useState(false);
   const [isAddTransactionSheetOpen, setIsAddTransactionSheetOpen] = React.useState(false);
   const [editingTransaction, setEditingTransaction] = React.useState<Transaction | null>(null);
-  const [transactionToDelete, setTransactionToDelete] = React.useState<Transaction | null>(null);
   const [sheetInitialType, setSheetInitialType] = React.useState<TransactionType | null>(null);
   const [isAddMenuOpen, setIsAddMenuOpen] = React.useState(false);
   const [currentTab, setCurrentTab] = React.useState(initialTab);
@@ -489,38 +488,6 @@ export default function Home() {
     }
     
     setEditingTransaction(null);
-  };
-
-
-  const handleDeleteTransaction = (transactionId: string) => {
-    const transaction = transactions.find(t => t.id === transactionId);
-    if (!transaction) return;
-
-    let toastMessage = "";
-    const targetSavingGoal = appData.savingGoals.find(sg => sg.id === transaction.category);
-    toastMessage = `Transaction for ${targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transaction.category, categories)?.label ?? transaction.category)} removed.`;
-
-
-    setAppData(prev => {
-        const updatedTransactions = prev.transactions.filter(t => t.id !== transactionId);
-        let updatedSavingGoalsData = prev.savingGoals;
-
-        if (targetSavingGoal && transaction.type === 'expense') {
-            updatedSavingGoalsData = prev.savingGoals.map(sg =>
-                sg.id === targetSavingGoal.id
-                ? { ...sg, savedAmount: Math.max(0, sg.savedAmount - transaction.amount) }
-                : sg
-            );
-        }
-
-        return {
-            ...prev,
-            transactions: updatedTransactions,
-            savingGoals: updatedSavingGoalsData,
-        };
-    });
-    toast({ title: "Transaction Deleted", description: toastMessage });
-    setTransactionToDelete(null);
   };
 
   const openEditTransactionSheet = (transactionId: string) => {
@@ -991,7 +958,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                             savingGoals={savingGoals}
                             onViewReceipt={handleOpenReceiptDialog}
                             onEdit={() => openEditTransactionSheet(t.id)}
-                            onDelete={() => setTransactionToDelete(t)}
+                            onDelete={() => {}}
                         />
                     ))}
                     {transactions.length === 0 && (
@@ -1142,7 +1109,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                                     savingGoals={savingGoals}
                                     onViewReceipt={handleOpenReceiptDialog}
                                     onEdit={() => openEditTransactionSheet(t.id)}
-                                    onDelete={() => setTransactionToDelete(t)}
+                                    onDelete={() => {}}
                                 />
                             ))}
                         </div>
@@ -1494,26 +1461,6 @@ const openEditBudgetDialog = (budgetId: string) => {
         categoryOrGoalDisplay={selectedTransactionForReceipt?.displayInfo ?? null}
       />
 
-      {transactionToDelete && (
-        <AlertDialog open={!!transactionToDelete} onOpenChange={() => setTransactionToDelete(null)}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Transaction?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Are you sure you want to delete this transaction? This action cannot be undone.
-                        <br/>Amount: {formatCurrency(transactionToDelete.amount)}
-                        <br/>Category: {appData.savingGoals.find(sg => sg.id === transactionToDelete.category)?.name || getCategoryById(transactionToDelete.category, categories)?.label || transactionToDelete.category}
-                        <br/>Date: {transactionToDelete.date ? format(transactionToDelete.date, "PPP") : "N/A"}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => setTransactionToDelete(null)}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => handleDeleteTransaction(transactionToDelete.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-lg">Delete</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-      )}
-
       {budgetToDelete && (
         <AlertDialog open={!!budgetToDelete} onOpenChange={() => setBudgetToDelete(null)}>
             <AlertDialogContent>
@@ -1551,3 +1498,5 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
+
+    
