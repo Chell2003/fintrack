@@ -31,11 +31,12 @@ export const scheduleDailyReminder = async (): Promise<AppNotification | null> =
             title: "👋 Daily Check-in!",
             body: "Don't forget to log your income and expenses for today to stay on track.",
             schedule: {
-                every: 'day',
                 on: {
                     hour: 20,
                     minute: 0,
                 },
+                repeats: true,
+                every: 'day'
             },
             sound: undefined,
             smallIcon: 'ic_stat_icon_config_sample',
@@ -70,12 +71,13 @@ export const scheduleWeeklySummary = async (): Promise<AppNotification | null> =
             title: "📊 Your Weekly Summary is Ready!",
             body: "Check your financial insights to see how you did this week.",
             schedule: {
-                every: 'week',
                 on: {
                     weekday: 1, // Monday
                     hour: 12,   // 12 PM Noon
                     minute: 0,
                 },
+                repeats: true,
+                every: 'week'
             },
             sound: undefined,
             smallIcon: 'ic_stat_icon_config_sample',
@@ -116,7 +118,8 @@ export const scheduleGoalReminder = async (goal: SavingGoal): Promise<AppNotific
         await cancelNotification(notificationId);
 
         const schedule: Schedule = {
-            every: goal.savingMode === 'daily' ? 'day' : (goal.savingMode === 'weekly' ? 'week' : 'month'),
+            repeats: true,
+            every: goal.savingMode, // 'day', 'week', or 'month'
             on: {
                 hour: 12, // 12 PM Noon
                 minute: 0,
