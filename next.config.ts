@@ -21,6 +21,12 @@ const nextConfig: NextConfig = {
     unoptimized: true, // Required for static export if using next/image
   },
   // Removed async redirects() function
+  compiler: {
+    // This is required to make React 19 work with Next.js 15.x
+    react: {
+      runtime: 'automatic',
+    },
+  },
 };
 
 export default nextConfig;

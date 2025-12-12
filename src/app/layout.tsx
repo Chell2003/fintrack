@@ -1,14 +1,11 @@
 
 import type { Metadata, Viewport } from "next"; // Added Viewport
-import { Inter } from "next/font/google";
 import { BottomNavigation } from "@/components/bottom-navigation";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "next-themes";
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   title: "FinTrack Mobile",
@@ -33,8 +30,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body
         className={cn(
-          "min-h-screen bg-background font-sans antialiased flex flex-col", // Ensure body is a flex column
-          inter.variable
+          "min-h-screen bg-background font-sans antialiased flex flex-col" // Ensure body is a flex column
         )}
       >
         <ThemeProvider
