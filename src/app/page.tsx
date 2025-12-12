@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import * as React from "react";
@@ -488,7 +489,13 @@ export default function Home() {
         
         // Trigger notification if setting is enabled
         if (appData.notificationSettings.enabled && appData.notificationSettings.transactionNotifications) {
-            await triggerTransactionNotification(transactionData, categoryLabel);
+            const newNotif = await triggerTransactionNotification(transactionData, categoryLabel);
+            if (newNotif) {
+                setAppData(prev => ({
+                    ...prev,
+                    notifications: [newNotif, ...prev.notifications],
+                }));
+            }
         }
     }
     
@@ -777,7 +784,7 @@ const openEditBudgetDialog = (budgetId: string) => {
   }, [savingsBudget.limit, totalAllocatedPercentageOfSavings]);
 
 
-    const handleAddOrUpdateGoal = async (goalData: Omit<SavingGoal, 'id' | 'targetAmount'> & { id?: string; targetAmount: number }) => {
+    const handleAddOrUpdateGoal = (goalData: Omit<SavingGoal, 'id' | 'targetAmount'> & { id?: string; targetAmount: number }) => {
         const newPercentage = goalData.percentageAllocation ?? 0;
 
         const currentTotalAllocatedToOtherGoals = appData.savingGoals
@@ -840,18 +847,33 @@ const openEditBudgetDialog = (budgetId: string) => {
         });
 
         // Use a timeout to ensure state has updated before calling async notification logic
-        setTimeout(async () => {
-            if (goalToSave) {
-                 const newNotif = await scheduleGoalReminder(goalToSave);
-                 if (newNotif) {
-                     setAppData(prev => ({
-                         ...prev,
-                         notifications: [newNotif, ...prev.notifications]
-                     }));
-                 }
-            }
-             toast({ title: toastMessageTitle, description: toastMessageDescription });
-        }, 100);
+        if (goalData.id) { // Only reschedule if editing
+            setTimeout(async () => {
+                if (goalToSave) {
+                     const newNotif = await scheduleGoalReminder(goalToSave);
+                     if (newNotif) {
+                         setAppData(prev => ({
+                             ...prev,
+                             notifications: [newNotif, ...prev.notifications]
+                         }));
+                     }
+                }
+                 toast({ title: toastMessageTitle, description: toastMessageDescription });
+            }, 100);
+        } else {
+            setTimeout(async () => {
+                toast({ title: toastMessageTitle, description: toastMessageDescription });
+                if (goalToSave) {
+                    const newNotif = await scheduleGoalReminder(goalToSave);
+                    if (newNotif) {
+                        setAppData(prev => ({
+                            ...prev,
+                            notifications: [newNotif, ...prev.notifications]
+                        }));
+                    }
+                }
+            }, 100);
+        }
 
         setEditingGoal(null); 
     };
@@ -1516,4 +1538,5 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
+
 

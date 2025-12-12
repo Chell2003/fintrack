@@ -211,7 +211,7 @@ export const triggerTestNotification = async (type: 'daily' | 'weekly' | 'goal')
     }
 };
 
-export const triggerTransactionNotification = async (transaction: Transaction, categoryLabel: string): Promise<void> => {
+export const triggerTransactionNotification = async (transaction: Transaction, categoryLabel: string): Promise<AppNotification | null> => {
     try {
         const title = transaction.type === 'income' ? 'Income Logged' : 'Expense Logged';
         const body = `${categoryLabel}: ${formatCurrency(transaction.amount)}`;
@@ -227,8 +227,17 @@ export const triggerTransactionNotification = async (transaction: Transaction, c
                 iconColor: transaction.type === 'income' ? '#E6B86A' : '#67C7A3'
             }]
         });
+
+         return {
+            id: String(notificationId),
+            title: title,
+            body: body,
+            createdAt: new Date(),
+            read: false,
+        };
     } catch (e) {
         console.error("Error triggering transaction notification:", e);
+        return null;
     }
 };
 
