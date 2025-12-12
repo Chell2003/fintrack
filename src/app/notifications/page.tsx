@@ -176,7 +176,7 @@ export default function NotificationsPage() {
         <div className="space-y-3">
           {sortedNotifications.map((notif) => (
             <div
-              key={notif.id}
+              key={`${notif.id}-${notif.createdAt.getTime()}`}
               className={cn(
                 "group relative flex items-start gap-3 rounded-lg border p-4 transition-colors hover:bg-secondary/50",
                 !notif.read && "bg-secondary/30 border-primary/20"
