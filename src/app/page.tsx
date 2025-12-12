@@ -795,12 +795,14 @@ const openEditBudgetDialog = (budgetId: string) => {
              return;
         }
 
+        let toastMessageTitle = "";
+        let toastMessageDescription = "";
+        let goalToSave: SavingGoal;
+
         setAppData(prev => {
             let goals = [...prev.savingGoals];
-            let toastMessageTitle = "";
-            let toastMessageDescription = "";
-
-            const goalToSave: SavingGoal = {
+            
+            goalToSave = {
                 id: goalData.id || `goal-${Date.now().toString()}`,
                 name: goalData.name,
                 goalCategoryId: goalData.goalCategoryId,
@@ -827,14 +829,19 @@ const openEditBudgetDialog = (budgetId: string) => {
             }
             goals.sort((a, b) => a.name.localeCompare(b.name));
 
-            // Schedule notification after state is prepared
-            scheduleGoalReminder(goalToSave);
-
             if (toastMessageTitle) {
                 toast({ title: toastMessageTitle, description: toastMessageDescription });
             }
             return { ...prev, savingGoals: goals };
         });
+
+        // Schedule notification after state update has been processed
+        React.useEffect(() => {
+          if (goalToSave) {
+            scheduleGoalReminder(goalToSave);
+          }
+        }, [goalToSave]);
+
         setEditingGoal(null); 
     };
 
