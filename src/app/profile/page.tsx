@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { clearAppData } from "@/lib/storage";
+import { clearAppData, saveAppData, loadAppData } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
@@ -31,6 +31,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import type { NotificationSettings } from "@/types";
+import { checkPermissions, requestPermissions } from "@/lib/notifications";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+
 
 interface ProfileListItemProps {
   icon: React.ElementType;
@@ -99,27 +104,67 @@ export default function ProfilePage() {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
   const [isResetDataDialogOpen, setIsResetDataDialogOpen] = React.useState(false);
-  const [isNotificationsInfoOpen, setIsNotificationsInfoOpen] = React.useState(false);
-
+  
   const [isEditingUsername, setIsEditingUsername] = React.useState(false);
   const [newUsername, setNewUsername] = React.useState(user?.displayName || "");
   const [usernameError, setUsernameError] = React.useState<string | null>(null);
+
+  const [notificationSettings, setNotificationSettings] = React.useState<NotificationSettings>({ enabled: false, dailyReminder: true, weeklySummary: true, transactionNotifications: false });
 
   React.useEffect(() => {
     setMounted(true);
     if (user?.displayName) {
       setNewUsername(user.displayName);
     }
-  }, [user?.displayName]);
+    if (user) {
+        const data = loadAppData(user.uid);
+        setNotificationSettings(data.notificationSettings || { enabled: false, dailyReminder: true, weeklySummary: true, transactionNotifications: false });
+    }
+  }, [user]);
+
+  const handleToggleNotifications = async () => {
+    if (notificationSettings.enabled) {
+      // If turning off, just update state
+      updateNotificationSettings({ ...notificationSettings, enabled: false });
+      toast({ title: "Notifications Disabled" });
+    } else {
+      // If turning on, request permission
+      try {
+        const permissionStatus = await requestPermissions();
+        if (permissionStatus.display === 'granted') {
+          updateNotificationSettings({ ...notificationSettings, enabled: true });
+          toast({ title: "Notifications Enabled", description: "You're all set to receive reminders." });
+        } else {
+          toast({ title: "Permission Denied", description: "Please enable notifications in your device settings to use this feature.", variant: "destructive" });
+        }
+      } catch (e: any) {
+        toast({ title: "Error", description: e.message || "Could not enable notifications.", variant: "destructive" });
+      }
+    }
+  };
+
+  const updateNotificationSettings = (newSettings: NotificationSettings) => {
+    setNotificationSettings(newSettings);
+    if (user) {
+      const currentData = loadAppData(user.uid);
+      saveAppData({ ...currentData, notificationSettings: newSettings }, user.uid);
+    }
+  };
+
 
   const handleResetData = () => {
+    if (!user) {
+         toast({ title: "Error", description: "You must be logged in to reset data.", variant: "destructive" });
+         return;
+    }
     try {
-      clearAppData();
+      clearAppData(user.uid);
       toast({
         title: "Data Reset Successful",
-        description: "All local application data has been cleared. The app will now reload.",
+        description: "All local application data for your account has been cleared.",
         variant: "default",
       });
+      window.location.href = '/'; 
     } catch (error) {
       toast({
         title: "Error Resetting Data",
@@ -251,6 +296,58 @@ export default function ProfilePage() {
                    description="Edit, add, or delete income/expense categories"
                    href="/categories"
                 />
+                <ProfileListItem
+                    icon={Bell}
+                    title="Notifications"
+                    description={notificationSettings.enabled ? "Notifications are enabled" : "Enable reminders and alerts"}
+                >
+                    <div className="mt-4 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="notifications-enabled" className="font-medium">
+                                Enable Notifications
+                            </Label>
+                            <Switch
+                                id="notifications-enabled"
+                                checked={notificationSettings.enabled}
+                                onCheckedChange={handleToggleNotifications}
+                            />
+                        </div>
+                        {notificationSettings.enabled && (
+                            <div className="pl-4 border-l-2 space-y-4 pt-2">
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="daily-reminder" className="text-sm text-muted-foreground">
+                                        Daily Reminder to Log
+                                    </Label>
+                                    <Switch
+                                        id="daily-reminder"
+                                        checked={notificationSettings.dailyReminder}
+                                        onCheckedChange={(checked) => updateNotificationSettings({ ...notificationSettings, dailyReminder: checked })}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="weekly-summary" className="text-sm text-muted-foreground">
+                                        Weekly Summary
+                                    </Label>
+                                    <Switch
+                                        id="weekly-summary"
+                                        checked={notificationSettings.weeklySummary}
+                                        onCheckedChange={(checked) => updateNotificationSettings({ ...notificationSettings, weeklySummary: checked })}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="transaction-notifications" className="text-sm text-muted-foreground">
+                                        Transaction Notifications
+                                    </Label>
+                                    <Switch
+                                        id="transaction-notifications"
+                                        checked={notificationSettings.transactionNotifications}
+                                        onCheckedChange={(checked) => updateNotificationSettings({ ...notificationSettings, transactionNotifications: checked })}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </ProfileListItem>
                  <ProfileListItem
                     icon={Palette}
                     title="Theme"
@@ -297,12 +394,6 @@ export default function ProfilePage() {
                       )
                     }
                  />
-                 <ProfileListItem
-                    icon={Bell}
-                    title="Notification Preferences"
-                    description="Manage app notifications"
-                    onClick={() => setIsNotificationsInfoOpen(true)}
-                />
             </div>
           </section>
           
@@ -346,9 +437,8 @@ export default function ProfilePage() {
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone. This will permanently delete all
-              your financial data (transactions, budgets, categories, goals) stored locally on this device/browser.
+              your financial data (transactions, budgets, categories, goals) stored locally on this device/browser for your account.
               It will not affect your account itself.
-              The application will reload after reset.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -362,23 +452,7 @@ export default function ProfilePage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      
-      <AlertDialog open={isNotificationsInfoOpen} onOpenChange={setIsNotificationsInfoOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Notification Preferences</AlertDialogTitle>
-            <AlertDialogDescription>
-              Managing app notifications for reminders and updates is planned for a future version of FinTrack Mobile.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setIsNotificationsInfoOpen(false)}>OK</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
     </div>
   );
 }
-
-    

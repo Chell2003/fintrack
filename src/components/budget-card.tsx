@@ -2,6 +2,7 @@
 "use client";
 
 import type { FC } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import type { Budget, Category } from '@/types';
@@ -38,8 +39,8 @@ const BudgetCard: FC<BudgetCardProps> = ({ budget, categories, onEdit, onDelete 
   const displaySpent = formatCurrency(budget.spent);
   const displayRemaining = formatCurrency(remaining);
 
-  return (
-    <Card className="w-full shadow-md hover:shadow-lg transition-shadow border-l-4 rounded-lg"
+  const cardContent = (
+    <Card className="w-full shadow-md hover:shadow-lg transition-shadow border-l-4 rounded-lg hover:bg-secondary/30"
           style={{ borderLeftColor: isOverBudget ? 'hsl(var(--destructive))' : (isSavings ? 'hsl(var(--accent))' : 'hsl(var(--primary))') }}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 pt-3 px-4">
         <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -58,17 +59,17 @@ const BudgetCard: FC<BudgetCardProps> = ({ budget, categories, onEdit, onDelete 
           {!isSavings ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full">
+                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={(e) => e.stopPropagation()}>
                   <MoreVertical className="h-4 w-4" />
                   <span className="sr-only">Budget Actions</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => onEdit(budget.id)}>
+              <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                <DropdownMenuItem onClick={(e) => { e.preventDefault(); onEdit(budget.id); }}>
                   <Edit className="mr-2 h-4 w-4" /> Edit Budget
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => onDelete(budget.id)} className="text-destructive focus:bg-destructive/10 focus:text-destructive">
+                <DropdownMenuItem onClick={(e) => { e.preventDefault(); onDelete(budget.id); }} className="text-destructive focus:bg-destructive/10 focus:text-destructive">
                   <Trash2 className="mr-2 h-4 w-4" /> Delete Budget
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -102,6 +103,14 @@ const BudgetCard: FC<BudgetCardProps> = ({ budget, categories, onEdit, onDelete 
         </div>
       </CardContent>
     </Card>
+  );
+
+  return isSavings ? (
+    cardContent
+  ) : (
+    <Link href={`/budget?id=${budget.id}`} className="block">
+        {cardContent}
+    </Link>
   );
 };
 

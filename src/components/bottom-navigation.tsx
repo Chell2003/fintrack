@@ -45,11 +45,11 @@ export function BottomNavigation() {
       setActiveTab("home"); 
     } else {
       // Handle cases like /categories, /monthly-reports etc. which are related to profile
-      const baseHrefMatch = navItems.find(item => item.isPage && pathname.startsWith(item.href));
-      if (baseHrefMatch) {
-        setActiveTab(baseHrefMatch.value);
-      } else if (pathname.startsWith('/monthly-reports') || pathname.startsWith('/categories')) {
+      if (pathname.startsWith('/profile') || pathname.startsWith('/monthly-reports') || pathname.startsWith('/categories') || pathname.startsWith('/notifications')) {
          setActiveTab("profile");
+      }
+      if (pathname.startsWith('/goal') || pathname.startsWith('/budget')) {
+        setActiveTab("budgets");
       }
     }
   }, [pathname, currentTabQuery]);
@@ -84,9 +84,10 @@ export function BottomNavigation() {
   }
 
   // Hide nav on certain pages if desired
-  if (pathname === '/monthly-reports' || pathname === '/categories' || pathname === '/learn/budgeting-guide') {
+  if (['/login', '/register', '/goal', '/budget', '/monthly-reports', '/categories', '/learn/budgeting-guide', '/notifications'].includes(pathname)) {
     return null; 
   }
+
 
   return (
     <Tabs

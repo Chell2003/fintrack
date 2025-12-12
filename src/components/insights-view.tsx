@@ -4,10 +4,11 @@
 import * as React from 'react';
 import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Separator } from "@/components/ui/separator";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Pie, PieChart, Cell, Sector } from 'recharts';
-import type { Transaction, Budget, Category } from '@/types';
-import { formatCurrency } from '@/lib/utils';
-import { TrendingUp, TrendingDown, Scale, PiggyBank, Info, BarChartHorizontalBig, LineChart, PieChart as PieIcon } from 'lucide-react';
+import type { Transaction, Budget, Category, SavingGoal } from '@/types';
+import { formatCurrency } from "@/lib/utils";
+import { TrendingUp, TrendingDown, Scale, PiggyBank, Info, BarChartHorizontalBig, LineChart, PieChart as PieIcon, CheckCircle, AlertTriangle, Medal } from 'lucide-react';
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -19,6 +20,7 @@ interface InsightsViewProps {
     budgets: Budget[];
     categories: Category[];
     monthlyIncome: number | null; // This is the *current* month's budgeted income
+    savingGoals: SavingGoal[]; // Added savingGoals
 }
 
 // Consistent colors for charts from globals.css
@@ -58,7 +60,8 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     transactions,
     budgets,
     categories,
-    monthlyIncome // Current month's budgeted income
+    monthlyIncome, // Current month's budgeted income
+    savingGoals, // Added savingGoals
 }) => {
 
     // --- Data Processing ---
@@ -103,26 +106,41 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
     // Spending by Category (Current Month) - Use top-level categories
     const spendingByCategory = React.useMemo(() => {
-        const categoryMap: Record<string, { total: number; parentLabel: string, parentId: string }> = {};
+        const categoryMap: Record<string, { total: number; label: string }> = {};
+        const savingGoalIds = new Set(savingGoals.map(sg => sg.id));
+
         currentMonthTransactions
             .filter(t => t.type === 'expense')
             .forEach((t) => {
-                const categoryInfo = categories.find(c => c.id === t.category);
-                const parentId = categoryInfo?.parentId || t.category; 
-                const parentLabel = categories.find(c => c.id === parentId)?.label ?? parentId;
+                let id: string;
+                let label: string;
 
-                if (!categoryMap[parentId]) {
-                    categoryMap[parentId] = { total: 0, parentLabel: parentLabel, parentId: parentId };
+                if (savingGoalIds.has(t.category)) {
+                    const goal = savingGoals.find(sg => sg.id === t.category);
+                    id = t.category;
+                    label = goal?.name || "Saving Goal";
+                } else {
+                    let current = categories.find(c => c.id === t.category);
+                    while (current && current.parentId) {
+                        const parent = categories.find(c => c.id === current.parentId);
+                        if (!parent) break;
+                        current = parent;
+                    }
+                    id = current?.id || t.category;
+                    label = current?.label || id;
                 }
-                categoryMap[parentId].total += t.amount;
+
+                if (!categoryMap[id]) {
+                    categoryMap[id] = { total: 0, label };
+                }
+                categoryMap[id].total += t.amount;
             });
 
          const sortedData = Object.values(categoryMap)
-            .map(({ total, parentLabel, parentId }, index) => ({
-                name: parentLabel, 
+            .map(({ total, label }, index) => ({
+                name: label, 
                 value: total,
                 fill: CHART_COLORS_SHADCN[index % CHART_COLORS_SHADCN.length], 
-                category: parentId, 
             }))
             .sort((a, b) => b.value - a.value); 
 
@@ -133,7 +151,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
         return { data: sortedData, config: pieChartConfig };
 
-    }, [currentMonthTransactions, categories]);
+    }, [currentMonthTransactions, categories, savingGoals]);
 
     const budgetVsActualData = React.useMemo(() => {
         return currentMonthBudgets
@@ -155,6 +173,13 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     const expenseChangePercent = previousMonthTotals.expenses > 0 ? (expenseChange / previousMonthTotals.expenses) * 100 : (currentMonthTotals.expenses > 0 ? Infinity : 0);
     const savingsChange = currentMonthTotals.actualSavings - previousMonthTotals.actualSavings;
     const savingsChangePercent = previousMonthTotals.actualSavings !== 0 ? (savingsChange / previousMonthTotals.actualSavings) * 100 : (currentMonthTotals.actualSavings !== 0 ? Infinity : 0);
+    const incomeChange = currentMonthTotals.income - previousMonthTotals.income;
+    const incomeChangePercent = previousMonthTotals.income > 0 ? (incomeChange / previousMonthTotals.income) * 100 : (currentMonthTotals.income > 0 ? Infinity : 0);
+
+    // --- Key Insights Calculations ---
+    const savingsRate = currentMonthTotals.income > 0 ? (currentMonthTotals.actualSavings / currentMonthTotals.income) * 100 : 0;
+    const topSpendingCategory = spendingByCategory.data.length > 0 ? spendingByCategory.data[0] : null;
+    const overBudgetCategory = budgetVsActualData.find(b => b.Spent > b.Budgeted);
 
 
     const formatPercentage = (value: number): string => {
@@ -167,56 +192,112 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     return (
         <div className="space-y-4">
             {/* Summary Cards */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                 <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Total Expenses</CardTitle>
-                        <TrendingDown className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{formatCurrency(currentMonthTotals.expenses)}</div>
-                        <p className={`text-xs ${expenseChange >= 0 && previousMonthTotals.expenses > 0 ? 'text-destructive' : (expenseChange < 0 ? 'text-accent' : 'text-muted-foreground')}`}>
-                            {previousMonthTotals.expenses > 0 || currentMonthTotals.expenses > 0 ? (
-                                <>
-                                    {expenseChange >= 0 ? '+' : ''}{formatCurrency(expenseChange)} {formatPercentage(expenseChangePercent)} vs last month
-                                </>
-                             ) : (
-                                 "No expense data for comparison"
-                             )}
-                        </p>
-                    </CardContent>
-                </Card>
-                 <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Net Savings</CardTitle>
-                        <PiggyBank className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{formatCurrency(currentMonthTotals.actualSavings)}</div>
-                         <p className={`text-xs ${savingsChange >= 0 && previousMonthTotals.actualSavings !== 0 ? 'text-accent' : (savingsChange < 0 ? 'text-destructive' : 'text-muted-foreground')}`}>
-                            {previousMonthTotals.actualSavings !== 0 || currentMonthTotals.actualSavings !== 0 ? (
-                                <>
-                                    {savingsChange >= 0 ? '+' : ''}{formatCurrency(savingsChange)} {formatPercentage(savingsChangePercent)} vs last month
-                                </>
-                             ) : (
-                                 "No savings data for comparison"
-                             )}
-                         </p>
-                    </CardContent>
-                </Card>
-                 <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Income vs Expenses</CardTitle>
-                        <Scale className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                         <div className="text-2xl font-bold">{formatCurrency(currentMonthTotals.income - currentMonthTotals.expenses)}</div>
-                        <p className="text-xs text-muted-foreground truncate">
-                           Income: {formatCurrency(currentMonthTotals.income)} | Expenses: {formatCurrency(currentMonthTotals.expenses)}
-                        </p>
-                    </CardContent>
-                </Card>
-            </div>
+             <Card>
+                <CardHeader className="pb-4">
+                    <CardTitle>Monthly Snapshot</CardTitle>
+                    <CardDescription>
+                        A summary of your finances for {format(new Date(currentMonth + '-01T00:00:00'), 'MMMM yyyy')}.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="grid gap-4 sm:grid-cols-3">
+                    {/* Total Income */}
+                    <div className="flex items-center space-x-4 rounded-md border p-4">
+                        <TrendingUp className="h-6 w-6 text-muted-foreground" />
+                        <div className="flex-1 space-y-1">
+                            <p className="text-sm font-medium leading-none">Total Income</p>
+                            <p className="text-xl font-bold">{formatCurrency(currentMonthTotals.income)}</p>
+                            <p className={`text-xs ${incomeChange >= 0 ? 'text-accent' : 'text-destructive'}`}>
+                                {previousMonthTotals.income > 0 || currentMonthTotals.income > 0 ? (
+                                    <>
+                                        {incomeChange >= 0 ? '+' : ''}{formatCurrency(incomeChange)} {formatPercentage(incomeChangePercent)} vs last month
+                                    </>
+                                ) : "No income data for comparison"}
+                            </p>
+                        </div>
+                    </div>
+                     {/* Total Expenses */}
+                     <div className="flex items-center space-x-4 rounded-md border p-4">
+                        <TrendingDown className="h-6 w-6 text-muted-foreground" />
+                        <div className="flex-1 space-y-1">
+                             <p className="text-sm font-medium leading-none">Total Expenses</p>
+                            <p className="text-xl font-bold">{formatCurrency(currentMonthTotals.expenses)}</p>
+                            <p className={`text-xs ${expenseChange >= 0 && previousMonthTotals.expenses > 0 ? 'text-destructive' : (expenseChange < 0 ? 'text-accent' : 'text-muted-foreground')}`}>
+                                {previousMonthTotals.expenses > 0 || currentMonthTotals.expenses > 0 ? (
+                                    <>
+                                        {expenseChange >= 0 ? '+' : ''}{formatCurrency(expenseChange)} {formatPercentage(expenseChangePercent)} vs last month
+                                    </>
+                                ) : "No expense data for comparison"}
+                            </p>
+                        </div>
+                    </div>
+                     {/* Net Savings */}
+                     <div className="flex items-center space-x-4 rounded-md border p-4">
+                        <PiggyBank className="h-6 w-6 text-muted-foreground" />
+                        <div className="flex-1 space-y-1">
+                            <p className="text-sm font-medium leading-none">Net Savings</p>
+                            <p className="text-xl font-bold">{formatCurrency(currentMonthTotals.actualSavings)}</p>
+                            <p className={`text-xs ${savingsChange >= 0 && previousMonthTotals.actualSavings !== 0 ? 'text-accent' : (savingsChange < 0 ? 'text-destructive' : 'text-muted-foreground')}`}>
+                                {previousMonthTotals.actualSavings !== 0 || currentMonthTotals.actualSavings !== 0 ? (
+                                    <>
+                                        {savingsChange >= 0 ? '+' : ''}{formatCurrency(savingsChange)} {formatPercentage(savingsChangePercent)} vs last month
+                                    </>
+                                ) : "No savings data for comparison"}
+                             </p>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Key Insights Card */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Key Insights</CardTitle>
+                    <CardDescription>Actionable commentary on your financial habits this month.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                    {topSpendingCategory ? (
+                        <div className="flex items-start gap-3">
+                            <Medal className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
+                            <div>
+                                <p className="font-medium">Top Spending Category</p>
+                                <p className="text-muted-foreground">Your biggest expense was <span className="font-bold text-foreground">{topSpendingCategory.name}</span>, totaling <span className="font-bold text-foreground">{formatCurrency(topSpendingCategory.value)}</span>.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex items-start gap-3">
+                             <Info className="h-5 w-5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                             <p className="text-muted-foreground">No spending data available to determine top category.</p>
+                        </div>
+                    )}
+                    
+                    {overBudgetCategory ? (
+                         <div className="flex items-start gap-3">
+                            <AlertTriangle className="h-5 w-5 text-destructive mt-0.5 flex-shrink-0" />
+                            <div>
+                                <p className="font-medium">Budget Performance</p>
+                                <p className="text-muted-foreground">You went over budget on <span className="font-bold text-destructive">{overBudgetCategory.name}</span>. Review transactions in this category to see where you can adjust.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex items-start gap-3">
+                            <CheckCircle className="h-5 w-5 text-accent mt-0.5 flex-shrink-0" />
+                             <div>
+                                <p className="font-medium">Budget Performance</p>
+                                <p className="text-muted-foreground">Great job! You've stayed within all your set budgets this month.</p>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex items-start gap-3">
+                        <Scale className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
+                        <div>
+                            <p className="font-medium">Savings Rate</p>
+                             <p className="text-muted-foreground">You are saving <span className="font-bold text-foreground">{savingsRate.toFixed(1)}%</span> of your income. Financial experts often recommend a savings rate of 20% or more.</p>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
 
             {/* Consolidated Chart Card */}
             <Card>
@@ -314,7 +395,32 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                                              innerRadius={50} 
                                              strokeWidth={2}
                                              labelLine={false}
-                                             label={({ percent }) => `${(percent * 100).toFixed(0)}%`} 
+                                             label={({
+                                                cx,
+                                                cy,
+                                                midAngle,
+                                                innerRadius,
+                                                outerRadius,
+                                                percent,
+                                              }) => {
+                                                const RADIAN = Math.PI / 180
+                                                const radius = innerRadius + (outerRadius - innerRadius) * 0.5
+                                                const x = cx + radius * Math.cos(-midAngle * RADIAN)
+                                                const y = cy + radius * Math.sin(-midAngle * RADIAN)
+                                          
+                                                return (
+                                                  <text
+                                                    x={x}
+                                                    y={y}
+                                                    fill="hsl(var(--card-foreground))"
+                                                    textAnchor={x > cx ? 'start' : 'end'}
+                                                    dominantBaseline="central"
+                                                    className="text-xs font-semibold"
+                                                  >
+                                                    {`${(percent * 100).toFixed(0)}%`}
+                                                  </text>
+                                                )
+                                              }}
                                          >
                                               {spendingByCategory.data.map((entry) => (
                                                  <Cell key={`cell-${entry.name}`} fill={entry.fill} />

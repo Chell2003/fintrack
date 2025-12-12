@@ -203,11 +203,8 @@ export function AddBudgetDialog({
                             step="0.1"
                             max={availablePercentage > 0 ? availablePercentage : 100}
                             min="0.1"
-                            value={field.value === undefined ? '' : field.value}
-                            onChange={e => {
-                                const val = e.target.value;
-                                field.onChange(val === '' ? undefined : parseFloat(val));
-                            }}
+                            value={field.value ?? ""}
+                            onChange={field.onChange}
                             disabled={!monthlyIncome || monthlyIncome <= 0} />
                     </FormControl>
                      <FormDescription>

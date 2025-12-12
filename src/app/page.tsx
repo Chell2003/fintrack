@@ -1,8 +1,9 @@
 
+
 "use client";
 
 import * as React from "react";
-import { PlusCircle, Target, Lightbulb, PiggyBank, Settings, BookOpen, AlertCircle, Wallet, BarChart3, Activity, UserCircle, Home as HomeIcon, Edit, Trash2, TrendingDown, Scale, FolderCog, DollarSign, CreditCard, ChevronDown, Check, Filter, MoreVertical, History, List, Calendar, Repeat } from "lucide-react";
+import { PlusCircle, Target, Lightbulb, PiggyBank, Settings, BookOpen, AlertCircle, Wallet, BarChart3, Activity, UserCircle, Home as HomeIcon, Edit, Trash2, TrendingDown, Scale, FolderCog, DollarSign, CreditCard, ChevronDown, Check, Filter, MoreVertical, History, List, Calendar, Repeat, Bell } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,8 +13,8 @@ import { AddBudgetDialog } from "@/components/add-budget-dialog";
 import BudgetCard from "@/components/budget-card";
 import TransactionListItem from "@/components/transaction-list-item";
 import { SpendingChart } from "@/components/spending-chart";
-import type { Transaction, Budget, Category, AppData, SavingGoal, TransactionType, MonthlyReport } from "@/types";
-import { format, isToday, isYesterday, startOfMonth, subMonths, endOfMonth, parseISO } from 'date-fns';
+import type { Transaction, Budget, Category, AppData, SavingGoal, TransactionType, MonthlyReport, NotificationSettings, Notification as AppNotification } from "@/types";
+import { format, isToday, isYesterday, startOfMonth, subMonths, endOfMonth, parseISO, startOfDay, endOfDay, isBefore, startOfToday } from 'date-fns';
 import { loadAppData, saveAppData, defaultAppData } from "@/lib/storage";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,9 +47,12 @@ import { useSearchParams } from 'next/navigation';
 import { TransactionReceiptDialog } from "@/components/transaction-receipt-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useDriverTour } from "@/hooks/use-driver-tour";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { AddSavingGoalDialog } from "@/components/add-saving-goal-dialog";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { scheduleDailyReminder, scheduleWeeklySummary, cancelAllNotifications, cancelNotification, scheduleGoalReminder, cancelGoalReminder, triggerTransactionNotification } from "@/lib/notifications";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 
 interface CategoryOrGoalDisplayForReceipt {
@@ -86,13 +90,18 @@ const welcomeTourSteps = [
             align: 'end',
         }
     },
+];
+
+const budgetTourSteps = [
     {
-        element: 'button[value="budgets"]',
+        element: '#add-budget-button',
         popover: {
-            title: 'Set Your Budgets',
-            description: 'Head to the Budgets tab to allocate your income and track your spending against your limits.',
-        },
-    },
+            title: 'Set Your First Budget',
+            description: "Tap this button to create budgets for your spending categories. This is key to tracking your finances!",
+            side: 'top',
+            align: 'end',
+        }
+    }
 ];
 
 
@@ -105,7 +114,6 @@ export default function Home() {
   const [isLoaded, setIsLoaded] = React.useState(false);
   const [isAddTransactionSheetOpen, setIsAddTransactionSheetOpen] = React.useState(false);
   const [editingTransaction, setEditingTransaction] = React.useState<Transaction | null>(null);
-  const [transactionToDelete, setTransactionToDelete] = React.useState<Transaction | null>(null);
   const [sheetInitialType, setSheetInitialType] = React.useState<TransactionType | null>(null);
   const [isAddMenuOpen, setIsAddMenuOpen] = React.useState(false);
   const [currentTab, setCurrentTab] = React.useState(initialTab);
@@ -120,14 +128,16 @@ export default function Home() {
 
   const [isReceiptDialogOpen, setIsReceiptDialogOpen] = React.useState(false);
   const [selectedTransactionForReceipt, setSelectedTransactionForReceipt] = React.useState<SelectedTransactionForReceipt | null>(null);
-
+  
   const [historyDateFilter, setHistoryDateFilter] = React.useState('thisMonth');
+  const [historyFromDate, setHistoryFromDate] = React.useState<Date | undefined>(undefined);
+  const [historyToDate, setHistoryToDate] = React.useState<Date | undefined>(undefined);
   const [historyTypeFilter, setHistoryTypeFilter] = React.useState<'all' | 'income' | 'expense' | 'goals'>('all');
 
   const [isAddGoalDialogOpen, setIsAddGoalDialogOpen] = React.useState(false);
   const [editingGoal, setEditingGoal] = React.useState<SavingGoal | null>(null);
   const [goalToDelete, setGoalToDelete] = React.useState<SavingGoal | null>(null);
-
+  
   const [activeBudgetTab, setActiveBudgetTab] = React.useState('expenses');
 
   const currentMonth = format(new Date(), 'yyyy-MM');
@@ -138,7 +148,7 @@ export default function Home() {
 
   React.useEffect(() => {
     if (user) {
-        const loadedData = loadAppData();
+        const loadedData = loadAppData(user.uid);
         setAppData(loadedData);
         setTempIncome(loadedData.monthlyIncome?.toString() ?? '');
         setIsLoaded(true);
@@ -148,70 +158,143 @@ export default function Home() {
     }
   }, [user]);
 
+  const generateMissingReports = React.useCallback(() => {
+      if (!isLoaded || !user) return;
+  
+      setAppData(prevData => {
+          const processedMonths = new Set(prevData.monthlyReports.map(r => r.month));
+          
+          // Get all unique months from transactions that are in the past
+          const transactionMonths = new Set(
+              prevData.transactions
+                  .map(t => format(t.date, 'yyyy-MM'))
+                  .filter(month => month < format(startOfToday(), 'yyyy-MM'))
+          );
+
+          let newReports: MonthlyReport[] = [];
+  
+          transactionMonths.forEach(month => {
+              if (!processedMonths.has(month)) {
+                  // Found a past month with transactions but no report
+                  const monthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === month);
+                  if (monthTransactions.length > 0) {
+                      const totalIncome = monthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+                      const totalExpenses = monthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+  
+                      const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
+                      monthTransactions.filter(t => t.type === 'expense').forEach(t => {
+                          const category = prevData.categories.find(c => c.id === t.category);
+                          const label = category?.label || 'Uncategorized';
+                          if (!expenseBreakdownMap[t.category]) {
+                              expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
+                          }
+                          expenseBreakdownMap[t.category].amount += t.amount;
+                      });
+  
+                      const newReport: MonthlyReport = {
+                          month: month,
+                          totalIncome,
+                          totalExpenses,
+                          netSavings: totalIncome - totalExpenses,
+                          expenseBreakdown: Object.entries(expenseBreakdownMap).map(([categoryId, data]) => ({ categoryId, ...data })),
+                      };
+                      newReports.push(newReport);
+                  }
+              }
+          });
+  
+          if (newReports.length > 0) {
+              const updatedReports = [...prevData.monthlyReports, ...newReports].sort((a, b) => b.month.localeCompare(a.month));
+              
+              toast({
+                  title: "Monthly Reports Saved",
+                  description: `${newReports.length} new monthly summary/summaries have been generated and saved.`,
+              });
+              
+              return { ...prevData, monthlyReports: updatedReports };
+          }
+          
+          return prevData; // No changes
+      });
+  }, [isLoaded, user, toast]);
+
+  // Run initial checks on load
   React.useEffect(() => {
     if (isLoaded && user) {
-        const today = new Date();
-        const lastMonth = format(subMonths(today, 1), 'yyyy-MM');
-        const hasReportForLastMonth = appData.monthlyReports.some(report => report.month === lastMonth);
-        const hasTransactionsInLastMonth = appData.transactions.some(t => format(t.date, 'yyyy-MM') === lastMonth);
+        generateMissingReports();
 
-        if (!hasReportForLastMonth && hasTransactionsInLastMonth) {
-            setAppData(prevData => {
-                const lastMonthTransactions = prevData.transactions.filter(t => format(t.date, 'yyyy-MM') === lastMonth);
-                const totalIncome = lastMonthTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
-                const totalExpenses = lastMonthTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+        // Notification scheduling logic
+        const handleNotifications = async () => {
+            let newNotifications: AppNotification[] = [];
+            const settings = appData.notificationSettings;
+            if (!settings?.enabled) {
+                await cancelAllNotifications();
+                return;
+            }
 
-                const expenseBreakdownMap: Record<string, { categoryLabel: string, amount: number }> = {};
-                lastMonthTransactions.filter(t => t.type === 'expense').forEach(t => {
-                    const category = prevData.categories.find(c => c.id === t.category);
-                    const label = category?.label || 'Uncategorized';
-                    if (!expenseBreakdownMap[t.category]) {
-                        expenseBreakdownMap[t.category] = { categoryLabel: label, amount: 0 };
-                    }
-                    expenseBreakdownMap[t.category].amount += t.amount;
-                });
+            const todayStr = new Date().toDateString();
+            const dailyReminderScheduled = localStorage.getItem('dailyReminderLastScheduled') === todayStr;
+            const weeklySummaryScheduledThisWeek = parseInt(localStorage.getItem('weeklySummaryLastScheduledWeek') || '0', 10) === new Date().getDay();
 
-                const newReport: MonthlyReport = {
-                    month: lastMonth,
-                    totalIncome: totalIncome,
-                    totalExpenses: totalExpenses,
-                    netSavings: totalIncome - totalExpenses,
-                    expenseBreakdown: Object.entries(expenseBreakdownMap).map(([categoryId, data]) => ({
-                        categoryId,
-                        ...data
-                    })),
-                };
 
-                const updatedReports = [...prevData.monthlyReports, newReport].sort((a, b) => b.month.localeCompare(a.month));
-                
-                toast({
-                    title: "Monthly Report Saved",
-                    description: `Your financial summary for ${format(new Date(lastMonth + '-02'), 'MMMM yyyy')} has been saved to Monthly Reports.`,
-                });
-                
-                return { ...prevData, monthlyReports: updatedReports };
-            });
-        }
+            if (settings.dailyReminder && !dailyReminderScheduled) {
+                const newNotif = await scheduleDailyReminder();
+                if (newNotif) {
+                    localStorage.setItem('dailyReminderLastScheduled', todayStr);
+                    newNotifications.push(newNotif);
+                }
+            } else if (!settings.dailyReminder) {
+                await cancelNotification(DAILY_REMINDER_ID);
+            }
+
+            if (settings.weeklySummary && !weeklySummaryScheduledThisWeek) {
+                const newNotif = await scheduleWeeklySummary();
+                 if (newNotif) {
+                    localStorage.setItem('weeklySummaryLastScheduledWeek', String(new Date().getDay()));
+                    newNotifications.push(newNotif);
+                }
+            } else if (!settings.weeklySummary) {
+                await cancelNotification(WEEKLY_SUMMARY_ID);
+            }
+            
+            if (newNotifications.length > 0) {
+              setAppData(prev => ({
+                ...prev,
+                notifications: [...newNotifications, ...prev.notifications]
+              }));
+            }
+        };
+        handleNotifications();
     }
-}, [isLoaded, user, toast, appData.monthlyReports, appData.transactions, appData.categories]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoaded, user, appData.notificationSettings]);
 
-
-React.useEffect(() => {
-    if (isLoaded) {
-        saveAppData(appData);
+  React.useEffect(() => {
+    if (isLoaded && user) {
+        saveAppData(appData, user.uid);
     }
-}, [appData, isLoaded]);
+  }, [appData, isLoaded, user]);
+
 
     React.useEffect(() => {
-        // This effect keeps the local state `currentTab` in sync with the URL query param.
+        if(currentTab === 'home' || currentTab === 'insights') {
+            generateMissingReports();
+        }
         setCurrentTab(initialTab);
-    }, [initialTab]);
+    }, [initialTab, currentTab, generateMissingReports]);
 
   useDriverTour({
-    tourId: 'welcome-tour',
+    tourId: 'welcome-tour-session',
     steps: welcomeTourSteps,
     condition: isLoaded && user,
   });
+
+  useDriverTour({
+    tourId: 'budget-page-tour-session',
+    steps: budgetTourSteps,
+    condition: isLoaded && user && currentTab === 'budgets' && (appData.monthlyIncome ?? 0) > 0,
+  });
+
 
   const { monthlyIncome, transactions, budgets, categories, savingGoals, savingGoalCategories, hasSeenOnboarding } = appData;
 
@@ -331,14 +414,14 @@ React.useEffect(() => {
   }, [transactions, appData.monthlyIncome, currentMonth, isLoaded, categories, user, appData.budgets, appData.savingGoals]);
 
 
-  const handleSaveTransaction = (transactionData: Transaction) => {
+  const handleSaveTransaction = async (transactionData: Transaction) => {
     let toastTitle = "";
     let toastMessageDescription = "";
     let validTransaction = true;
     let isUpdate = false;
     let originalTransactionIfUpdate: Transaction | undefined = undefined;
-    let updatedSavingGoals: SavingGoal[] | undefined = undefined;
-
+    
+    // Use a function for setAppData to ensure we have the latest state
     setAppData(prev => {
         const existingIndex = prev.transactions.findIndex(t => t.id === transactionData.id);
         isUpdate = existingIndex > -1;
@@ -369,6 +452,7 @@ React.useEffect(() => {
         }
         updatedTransactions.sort((a, b) => b.date.getTime() - a.date.getTime());
         
+        let updatedSavingGoals = prev.savingGoals;
         if (targetSavingGoal && transactionData.type === 'expense') {
             let amountChange = transactionData.amount;
             if (isUpdate && originalTransactionIfUpdate?.category === targetSavingGoal.id && originalTransactionIfUpdate.type === 'expense') {
@@ -385,57 +469,37 @@ React.useEffect(() => {
         return {
             ...prev,
             transactions: updatedTransactions,
-            savingGoals: updatedSavingGoals || prev.savingGoals,
+            savingGoals: updatedSavingGoals,
         };
     });
 
-    requestAnimationFrame(() => {
-        if (!validTransaction) {
-            toast({ title: toastTitle, description: toastMessageDescription, variant: "destructive" });
-            return;
-        }
-        const targetSavingGoal = appData.savingGoals.find(sg => sg.id === transactionData.category);
+    // Handle side effects after state update
+    if (!validTransaction) {
+        toast({ title: toastTitle, description: toastMessageDescription, variant: "destructive" });
+        return;
+    }
+    
+    const targetSavingGoal = appData.savingGoals.find(sg => sg.id === transactionData.category);
+    const categoryLabel = targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transactionData.category, categories)?.label ?? transactionData.category);
 
-        if (isUpdate) {
-            toast({ title: "Transaction Updated", description: `Transaction for ${targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transactionData.category, categories)?.label ?? transactionData.category)} updated.` });
-        } else {
-            toast({ title: "Transaction Added", description: `${transactionData.type === 'income' ? 'Income' : (targetSavingGoal ? 'Allocation to' : 'Expense')} of ${formatCurrency(transactionData.amount)} logged for ${targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transactionData.category, categories)?.label ?? transactionData.category)}.` });
+    if (isUpdate) {
+        toast({ title: "Transaction Updated", description: `Transaction for ${categoryLabel} updated.` });
+    } else {
+        toast({ title: "Transaction Added", description: `${transactionData.type === 'income' ? 'Income' : (targetSavingGoal ? 'Allocation to' : 'Expense')} of ${formatCurrency(transactionData.amount)} logged for ${categoryLabel}.` });
+        
+        // Trigger notification if setting is enabled
+        if (appData.notificationSettings.enabled && appData.notificationSettings.transactionNotifications) {
+            const newNotif = await triggerTransactionNotification(transactionData, categoryLabel);
+            if (newNotif) {
+                setAppData(prev => ({
+                    ...prev,
+                    notifications: [newNotif, ...prev.notifications],
+                }));
+            }
         }
-    });
+    }
+    
     setEditingTransaction(null);
-  };
-
-  const handleDeleteTransaction = (transactionId: string) => {
-    const transaction = transactions.find(t => t.id === transactionId);
-    if (!transaction) return;
-
-    let toastMessage = "";
-    const targetSavingGoal = appData.savingGoals.find(sg => sg.id === transaction.category);
-    toastMessage = `Transaction for ${targetSavingGoal ? targetSavingGoal.name : (getCategoryById(transaction.category, categories)?.label ?? transaction.category)} removed.`;
-
-
-    setAppData(prev => {
-        const updatedTransactions = prev.transactions.filter(t => t.id !== transactionId);
-        let updatedSavingGoalsData = prev.savingGoals;
-
-        if (targetSavingGoal && transaction.type === 'expense') {
-            updatedSavingGoalsData = prev.savingGoals.map(sg =>
-                sg.id === targetSavingGoal.id
-                ? { ...sg, savedAmount: Math.max(0, sg.savedAmount - transaction.amount) }
-                : sg
-            );
-        }
-
-        return {
-            ...prev,
-            transactions: updatedTransactions,
-            savingGoals: updatedSavingGoalsData,
-        };
-    });
-    requestAnimationFrame(() => {
-        toast({ title: "Transaction Deleted", description: toastMessage });
-    });
-    setTransactionToDelete(null);
   };
 
   const openEditTransactionSheet = (transactionId: string) => {
@@ -459,9 +523,7 @@ React.useEffect(() => {
     }
 
      if (budgetData.category !== 'savings' && (budgetData.percentage === undefined || budgetData.percentage <=0)) {
-         requestAnimationFrame(() => {
-             toast({ title: "Invalid Budget", description: "Budget percentage must be a positive value for expense categories.", variant: "destructive" });
-         });
+         toast({ title: "Invalid Budget", description: "Budget percentage must be a positive value for expense categories.", variant: "destructive" });
          return;
      }
 
@@ -522,27 +584,25 @@ React.useEffect(() => {
         return { ...prev, budgets: updatedBudgets };
     });
 
-    requestAnimationFrame(() => {
-        toast({ title: toastTitle, description: toastMessageDescription });
+    toast({ title: toastTitle, description: toastMessageDescription });
 
-        if (needsCategoryWarning) {
-             const needsPercentage = appData.budgets
-                .filter(b => categories.find(c => c.id === b.category && (
-                    c.label.toLowerCase().includes('housing') ||
-                    c.label.toLowerCase().includes('groceries') ||
-                    c.label.toLowerCase().includes('transport') ||
-                    c.label.toLowerCase().includes('bill'))
-                ) && b.month === currentMonth && b.percentage !== undefined)
-                .reduce((sum, b) => sum + (b.percentage ?? 0), 0);
+    if (needsCategoryWarning) {
+         const needsPercentage = appData.budgets
+            .filter(b => categories.find(c => c.id === b.category && (
+                c.label.toLowerCase().includes('housing') ||
+                c.label.toLowerCase().includes('groceries') ||
+                c.label.toLowerCase().includes('transport') ||
+                c.label.toLowerCase().includes('bill'))
+            ) && b.month === currentMonth && b.percentage !== undefined)
+            .reduce((sum, b) => sum + (b.percentage ?? 0), 0);
 
-            toast({
-                title: "Budget Reminder",
-                description: `Your 'Needs' categories now represent ${needsPercentage.toFixed(1)}% of your income, exceeding the recommended 50%. Consider reviewing your allocations.`,
-                variant: "default",
-                duration: 7000,
-            });
-        }
-    });
+        toast({
+            title: "Budget Reminder",
+            description: `Your 'Needs' categories now represent ${needsPercentage.toFixed(1)}% of your income, exceeding the recommended 50%. Consider reviewing your allocations.`,
+            variant: "default",
+            duration: 7000,
+        });
+    }
     setEditingBudget(null);
 };
 
@@ -551,18 +611,14 @@ const handleDeleteBudget = (budgetId: string) => {
     if (!budget) return;
 
     if (budget.category === 'savings') {
-        requestAnimationFrame(() => {
-            toast({ title: "Cannot Delete", description: "The 'Savings' budget cannot be deleted.", variant: "destructive" });
-        });
+        toast({ title: "Cannot Delete", description: "The 'Savings' budget cannot be deleted.", variant: "destructive" });
         setBudgetToDelete(null);
         return;
     }
 
     const hasTransactions = transactions.some(t => t.category === budget.category && format(t.date, 'yyyy-MM') === budget.month && t.type === 'expense');
     if (hasTransactions) {
-         requestAnimationFrame(() => {
-            toast({ title: "Cannot Delete", description: `Budget for '${getCategoryById(budget.category, categories)?.label}' has associated transactions this month.`, variant: "destructive" });
-        });
+         toast({ title: "Cannot Delete", description: `Budget for '${getCategoryById(budget.category, categories)?.label}' has associated transactions this month.`, variant: "destructive" });
         setBudgetToDelete(null);
         return;
     }
@@ -571,9 +627,7 @@ const handleDeleteBudget = (budgetId: string) => {
         ...prev,
         budgets: prev.budgets.filter(b => b.id !== budgetId)
     }));
-    requestAnimationFrame(() => {
-        toast({ title: "Budget Deleted", description: `Budget for ${getCategoryById(budget.category, categories)?.label} removed.` });
-    });
+    toast({ title: "Budget Deleted", description: `Budget for ${getCategoryById(budget.category, categories)?.label} removed.` });
     setBudgetToDelete(null);
 };
 
@@ -583,24 +637,18 @@ const openEditBudgetDialog = (budgetId: string) => {
         setEditingBudget(budgetToEdit);
         setIsAddBudgetDialogOpen(true);
     } else if (budgetToEdit && budgetToEdit.category === 'savings') {
-         requestAnimationFrame(() => {
-            toast({title: "Info", description: "The Savings budget limit is auto-calculated and cannot be edited directly. Its percentage is not set by the user."})
-        });
+         toast({title: "Info", description: "The Savings budget limit is auto-calculated and cannot be edited directly. Its percentage is not set by the user."})
     }
 };
 
  const handleSetIncome = () => {
     const incomeValue = parseFloat(tempIncome);
     if (isNaN(incomeValue) || incomeValue <= 0) {
-        requestAnimationFrame(() => {
-            toast({ title: "Invalid Income", description: "Please enter a valid positive number for your estimated monthly income.", variant: "destructive" });
-        });
+        toast({ title: "Invalid Income", description: "Please enter a valid positive number for your estimated monthly income.", variant: "destructive" });
         return;
     }
     setAppData(prev => ({ ...prev, monthlyIncome: incomeValue }));
-    requestAnimationFrame(() => {
-        toast({ title: "Monthly Income Set", description: `Your estimated monthly income is now ${formatCurrency(incomeValue)}.` });
-    });
+    toast({ title: "Monthly Income Set", description: `Your estimated monthly income is now ${formatCurrency(incomeValue)}.` });
 };
 
   const getCategoryById = React.useCallback((id: string, cats: Category[]): Category | undefined => {
@@ -665,29 +713,32 @@ const openEditBudgetDialog = (budgetId: string) => {
     let filtered = [...transactions];
     const savingGoalIds = new Set(savingGoals.map(sg => sg.id));
 
-    // Filter by type
     if (historyTypeFilter === 'income' || historyTypeFilter === 'expense') {
         filtered = filtered.filter(t => t.type === historyTypeFilter && !savingGoalIds.has(t.category));
     } else if (historyTypeFilter === 'goals') {
         filtered = filtered.filter(t => t.type === 'expense' && savingGoalIds.has(t.category));
     }
-    
-    // Filter by date
+
     const now = new Date();
     if (historyDateFilter === 'thisMonth') {
-      const startOfThisMonth = startOfMonth(now);
-      filtered = filtered.filter(t => t.date >= startOfThisMonth);
+        const start = startOfMonth(now);
+        filtered = filtered.filter(t => t.date >= start);
     } else if (historyDateFilter === 'lastMonth') {
-      const startOfLastMonth = startOfMonth(subMonths(now, 1));
-      const endOfLastMonth = startOfMonth(now);
-      filtered = filtered.filter(t => t.date >= startOfLastMonth && t.date < endOfLastMonth);
+        const start = startOfMonth(subMonths(now, 1));
+        const end = endOfMonth(subMonths(now, 1));
+        filtered = filtered.filter(t => t.date >= start && t.date <= end);
     } else if (historyDateFilter === 'last3Months') {
-      const startOf3MonthsAgo = startOfMonth(subMonths(now, 3));
-      filtered = filtered.filter(t => t.date >= startOf3MonthsAgo);
+        const start = startOfMonth(subMonths(now, 2));
+        filtered = filtered.filter(t => t.date >= start);
+    } else if (historyDateFilter === 'custom' && historyFromDate && historyToDate) {
+        const start = startOfDay(historyFromDate);
+        const end = endOfDay(historyToDate);
+        filtered = filtered.filter(t => t.date >= start && t.date <= end);
     }
 
     return filtered;
-  }, [transactions, historyDateFilter, historyTypeFilter, savingGoals]);
+}, [transactions, historyDateFilter, historyTypeFilter, historyFromDate, historyToDate, savingGoals]);
+
 
   const groupedTransactions = React.useMemo(() => {
     return filteredTransactions.reduce((acc, t) => {
@@ -741,27 +792,30 @@ const openEditBudgetDialog = (budgetId: string) => {
             .reduce((sum, g) => sum + (g.percentageAllocation ?? 0), 0);
 
         if (newPercentage < 0) {
-            requestAnimationFrame(() => toast({ title: "Invalid Percentage", description: `Percentage cannot be negative.`, variant: "destructive" }));
+            toast({ title: "Invalid Percentage", description: `Percentage cannot be negative.`, variant: "destructive" });
             return;
         }
         
         if (currentTotalAllocatedToOtherGoals + newPercentage > 100.05) { 
             const maxAllowedForThisGoal = Math.max(0, parseFloat((100 - currentTotalAllocatedToOtherGoals).toFixed(1)));
-            requestAnimationFrame(() => toast({
+            toast({
                 title: "Allocation Limit Exceeded",
                 description: `Cannot allocate ${newPercentage}%. Total allocation would exceed 100% of savings budget. Max available for this goal: ${maxAllowedForThisGoal}%`,
                 variant: "destructive",
                 duration: 7000
-            }));
+            });
              return;
         }
 
+        let toastMessageTitle = "";
+        let toastMessageDescription = "";
+        let goalToSave: SavingGoal | null = null;
+        let isNewGoal = false;
+
         setAppData(prev => {
             let goals = [...prev.savingGoals];
-            let toastMessageTitle = "";
-            let toastMessageDescription = "";
-
-            const goalToSave: SavingGoal = {
+            
+            goalToSave = {
                 id: goalData.id || `goal-${Date.now().toString()}`,
                 name: goalData.name,
                 goalCategoryId: goalData.goalCategoryId,
@@ -782,19 +836,45 @@ const openEditBudgetDialog = (budgetId: string) => {
                     toastMessageDescription = `Saving goal "${goalData.name}" updated.`;
                 }
             } else { // Adding new goal
+                isNewGoal = true;
                 goals.push(goalToSave);
                 toastMessageTitle = "Goal Added";
                 toastMessageDescription = `New saving goal "${goalToSave.name}" added.`;
             }
             goals.sort((a, b) => a.name.localeCompare(b.name));
 
-            if (toastMessageTitle) {
-                requestAnimationFrame(() => {
-                    toast({ title: toastMessageTitle, description: toastMessageDescription });
-                });
-            }
             return { ...prev, savingGoals: goals };
         });
+
+        // Use a timeout to ensure state has updated before calling async notification logic
+        if (goalData.id) { // Only reschedule if editing
+            setTimeout(async () => {
+                if (goalToSave) {
+                     const newNotif = await scheduleGoalReminder(goalToSave);
+                     if (newNotif) {
+                         setAppData(prev => ({
+                             ...prev,
+                             notifications: [newNotif, ...prev.notifications]
+                         }));
+                     }
+                }
+                 toast({ title: toastMessageTitle, description: toastMessageDescription });
+            }, 100);
+        } else {
+            setTimeout(async () => {
+                toast({ title: toastMessageTitle, description: toastMessageDescription });
+                if (goalToSave) {
+                    const newNotif = await scheduleGoalReminder(goalToSave);
+                    if (newNotif) {
+                        setAppData(prev => ({
+                            ...prev,
+                            notifications: [newNotif, ...prev.notifications]
+                        }));
+                    }
+                }
+            }, 100);
+        }
+
         setEditingGoal(null); 
     };
 
@@ -802,13 +882,14 @@ const openEditBudgetDialog = (budgetId: string) => {
         const goalToDelete = appData.savingGoals.find(g => g.id === goalId);
          if (!goalToDelete) return;
 
+        // Cancel any pending notifications for this goal
+        cancelGoalReminder(goalId);
+
         setAppData(prev => ({
             ...prev,
             savingGoals: prev.savingGoals.filter(g => g.id !== goalId)
         }));
-         requestAnimationFrame(() => {
-            toast({ title: "Goal Deleted", description: `Saving goal "${goalToDelete.name}" removed.` });
-        });
+         toast({ title: "Goal Deleted", description: `Saving goal "${goalToDelete.name}" removed.` });
         setGoalToDelete(null);
     };
 
@@ -841,6 +922,12 @@ const openEditBudgetDialog = (budgetId: string) => {
                 <p className="text-muted-foreground">Welcome,</p>
                 <h1 className="text-2xl font-bold text-foreground">{user?.displayName || "User"}</h1>
               </div>
+              <Link href="/notifications">
+                <Button variant="ghost" size="icon">
+                    <Bell className="h-5 w-5" />
+                    <span className="sr-only">Notifications</span>
+                </Button>
+              </Link>
             </div>
             <Card id="main-balance-card" className="w-full animate-slide-up bg-gradient-to-br from-primary/80 to-primary text-primary-foreground">
                 <CardHeader>
@@ -891,7 +978,7 @@ const openEditBudgetDialog = (budgetId: string) => {
 
           {monthlyIncome !== null && monthlyIncome > 0 && hasExpenseBudgetsSet && (
              <div className="animate-slide-up" style={{animationDelay: "0.2s"}}>
-                 <SpendingChart transactions={transactions} month={currentMonth} categories={categories} />
+                 <SpendingChart transactions={transactions} month={currentMonth} categories={categories} savingGoals={savingGoals} />
              </div>
            )}
 
@@ -911,7 +998,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                             savingGoals={savingGoals}
                             onViewReceipt={handleOpenReceiptDialog}
                             onEdit={() => openEditTransactionSheet(t.id)}
-                            onDelete={() => setTransactionToDelete(t)}
+                            onDelete={() => {}}
                         />
                     ))}
                     {transactions.length === 0 && (
@@ -957,35 +1044,87 @@ const openEditBudgetDialog = (budgetId: string) => {
           <div className="sticky top-0 bg-background z-10 p-4 border-b">
             <div className="flex items-center justify-between">
                 <h1 className="text-xl font-semibold">Transactions</h1>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                <div className="flex items-center gap-1">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon">
+                                <Filter className="h-5 w-5" />
+                                <span className="sr-only">Filter Date Range</span>
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuRadioGroup value={historyDateFilter} onValueChange={setHistoryDateFilter}>
+                                <DropdownMenuLabel>Date Range</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuRadioItem value="thisMonth">This Month</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="lastMonth">Last Month</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="last3Months">Last 3 Months</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="allTime">All Time</DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem value="custom">Custom Range</DropdownMenuRadioItem>
+                            </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Link href="/notifications">
                         <Button variant="ghost" size="icon">
-                            <Filter className="h-5 w-5" />
-                            <span className="sr-only">Filter Date Range</span>
+                            <Bell className="h-5 w-5" />
+                            <span className="sr-only">Notifications</span>
                         </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => setHistoryDateFilter('thisMonth')}>
-                            <span className="w-40">This Month</span>
-                            {historyDateFilter === 'thisMonth' && <Check className="h-4 w-4 ml-2" />}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setHistoryDateFilter('lastMonth')}>
-                            <span className="w-40">Last Month</span>
-                             {historyDateFilter === 'lastMonth' && <Check className="h-4 w-4 ml-2" />}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setHistoryDateFilter('last3Months')}>
-                            <span className="w-40">Last 3 Months</span>
-                            {historyDateFilter === 'last3Months' && <Check className="h-4 w-4 ml-2" />}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setHistoryDateFilter('allTime')}>
-                            <span className="w-40">All Time</span>
-                            {historyDateFilter === 'allTime' && <Check className="h-4 w-4 ml-2" />}
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                    </Link>
+                 </div>
             </div>
-             <div className="flex flex-col gap-2 mt-2">
-                <div className="text-xs text-muted-foreground">
+            {historyDateFilter === 'custom' && (
+                <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t">
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                id="date"
+                                variant={"outline"}
+                                className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !historyFromDate && "text-muted-foreground"
+                                )}
+                            >
+                                <Calendar className="mr-2 h-4 w-4" />
+                                {historyFromDate ? format(historyFromDate, "MMM d, yyyy") : <span>Start Date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarPicker
+                                mode="single"
+                                selected={historyFromDate}
+                                onSelect={(date) => { setHistoryFromDate(date); if (date && historyToDate && date > historyToDate) { setHistoryToDate(date); } }}
+                                initialFocus
+                            />
+                        </PopoverContent>
+                    </Popover>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                             <Button
+                                id="date-to"
+                                variant={"outline"}
+                                className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !historyToDate && "text-muted-foreground"
+                                )}
+                            >
+                                <Calendar className="mr-2 h-4 w-4" />
+                                {historyToDate ? format(historyToDate, "MMM d, yyyy") : <span>End Date</span>}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarPicker
+                                mode="single"
+                                selected={historyToDate}
+                                onSelect={setHistoryToDate}
+                                disabled={(date) => historyFromDate ? date < historyFromDate : false}
+                                initialFocus
+                            />
+                        </PopoverContent>
+                    </Popover>
+                </div>
+            )}
+            <div className="flex flex-col gap-2 mt-2">
+                 <div className="text-xs text-muted-foreground">
                     Viewing {filteredTransactions.length} transaction(s) with a net total of <span className={cn("font-semibold", totalFilteredAmount >= 0 ? "text-accent" : "text-destructive")}>{formatCurrency(totalFilteredAmount)}</span>.
                 </div>
                  <div className="flex items-center gap-2">
@@ -1010,7 +1149,7 @@ const openEditBudgetDialog = (budgetId: string) => {
                                     savingGoals={savingGoals}
                                     onViewReceipt={handleOpenReceiptDialog}
                                     onEdit={() => openEditTransactionSheet(t.id)}
-                                    onDelete={() => setTransactionToDelete(t)}
+                                    onDelete={() => {}}
                                 />
                             ))}
                         </div>
@@ -1030,7 +1169,15 @@ const openEditBudgetDialog = (budgetId: string) => {
 
 
         <TabsContent value="budgets" className="flex-grow flex flex-col p-4 space-y-4">
-            <h1 className="text-xl font-semibold">Budgets</h1>
+            <div className="flex items-center justify-between">
+                <h1 className="text-xl font-semibold">Budgets</h1>
+                <Link href="/notifications">
+                    <Button variant="ghost" size="icon">
+                        <Bell className="h-5 w-5" />
+                        <span className="sr-only">Notifications</span>
+                    </Button>
+                </Link>
+            </div>
            {(monthlyIncome === null || monthlyIncome === 0) ? (
                <Card className="border-dashed border-destructive/30 bg-destructive/10 animate-fade-in">
                    <CardContent className="p-6 text-center">
@@ -1106,51 +1253,56 @@ const openEditBudgetDialog = (budgetId: string) => {
                                         const Icon = getCategoryIconComponent(goalCategory?.icon || 'PiggyBank');
 
                                         return (
-                                            <Card key={goal.id} className="animate-slide-up" style={{ animationDelay: `${index * 0.05}s` }}>
-                                                <CardHeader className="flex flex-row items-start justify-between p-4 pb-2">
-                                                    <div className="flex items-center gap-3">
-                                                        <Icon className="h-6 w-6 text-accent" />
-                                                        <div>
-                                                            <CardTitle className="text-base">{goal.name}</CardTitle>
-                                                            <CardDescription className="text-xs">{goalCategory?.label}</CardDescription>
+                                            <Link href={`/goal?id=${goal.id}`} key={goal.id} className="block">
+                                                <Card 
+                                                    className="animate-slide-up cursor-pointer hover:bg-secondary/30" 
+                                                    style={{ animationDelay: `${index * 0.05}s` }}
+                                                >
+                                                    <CardHeader className="flex flex-row items-start justify-between p-4 pb-2">
+                                                        <div className="flex items-center gap-3">
+                                                            <Icon className="h-6 w-6 text-accent" />
+                                                            <div>
+                                                                <CardTitle className="text-base">{goal.name}</CardTitle>
+                                                                <CardDescription className="text-xs">{goalCategory?.label}</CardDescription>
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                    <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full">
-                                                        <MoreVertical className="h-4 w-4" />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuItem onClick={() => openEditGoalDialog(goal)}>
-                                                            <Edit className="mr-2 h-4 w-4" /> Edit
-                                                        </DropdownMenuItem>
-                                                        <DropdownMenuItem onClick={() => setGoalToDelete(goal)} className="text-destructive">
-                                                            <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </CardHeader>
-                                                <CardContent className="p-4 pt-0">
-                                                    <Progress value={progress} className="h-2 mb-1 [&>div]:bg-accent" />
-                                                    <div className="flex justify-between items-center text-xs text-muted-foreground">
-                                                        <span>{formatCurrency(goal.savedAmount)} of {formatCurrency(goal.targetAmount)}</span>
-                                                        <span>{progress.toFixed(1)}%</span>
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground mt-2 flex justify-between items-center">
-                                                        <p className="flex items-center gap-1.5">
-                                                          <Repeat className="h-3 w-3"/>
-                                                          {goal.savingMode ? `${goal.savingMode.charAt(0).toUpperCase()}${goal.savingMode.slice(1)}` : `Est. ${formatCurrency(monthlyContribution)}/mo`}
-                                                        </p>
-                                                        {goal.targetDate && (
+                                                        <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={(e) => e.stopPropagation()}>
+                                                                <MoreVertical className="h-4 w-4" />
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                                                            <DropdownMenuItem onClick={(e) => { e.preventDefault(); openEditGoalDialog(goal); }}>
+                                                                <Edit className="mr-2 h-4 w-4" /> Edit
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onClick={(e) => { e.preventDefault(); setGoalToDelete(goal); }} className="text-destructive">
+                                                                <Trash2 className="mr-2 h-4 w-4" /> Delete
+                                                            </DropdownMenuItem>
+                                                        </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    </CardHeader>
+                                                    <CardContent className="p-4 pt-0">
+                                                        <Progress value={progress} className="h-2 mb-1 [&>div]:bg-accent" />
+                                                        <div className="flex justify-between items-center text-xs text-muted-foreground">
+                                                            <span>{formatCurrency(goal.savedAmount)} of {formatCurrency(goal.targetAmount)}</span>
+                                                            <span>{progress.toFixed(1)}%</span>
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground mt-2 flex justify-between items-center">
                                                             <p className="flex items-center gap-1.5">
-                                                                <Calendar className="h-3 w-3" />
-                                                                {format(goal.targetDate, 'MMM yyyy')}
+                                                              <Repeat className="h-3 w-3"/>
+                                                              {goal.savingMode ? `${goal.savingMode.charAt(0).toUpperCase()}${goal.savingMode.slice(1)}` : `Est. ${formatCurrency(monthlyContribution)}/mo`}
                                                             </p>
-                                                        )}
-                                                    </div>
-                                                </CardContent>
-                                            </Card>
+                                                            {goal.targetDate && (
+                                                                <p className="flex items-center gap-1.5">
+                                                                    <Calendar className="h-3 w-3" />
+                                                                    {format(goal.targetDate, 'MMM yyyy')}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </CardContent>
+                                                </Card>
+                                            </Link>
                                         )
                                     })
                                 ) : (
@@ -1171,7 +1323,13 @@ const openEditBudgetDialog = (budgetId: string) => {
 
          <TabsContent value="insights" className="flex-grow overflow-y-auto p-4 space-y-4">
              <div className="flex justify-between items-center mb-4">
-                 <h2 className="text-lg font-semibold">Financial Insights</h2>
+                 <h2 className="text-xl font-semibold">Financial Insights</h2>
+                 <Link href="/notifications">
+                    <Button variant="ghost" size="icon">
+                        <Bell className="h-5 w-5" />
+                        <span className="sr-only">Notifications</span>
+                    </Button>
+                 </Link>
              </div>
              {(monthlyIncome === null || monthlyIncome === 0) ? (
                    <Card className="border-dashed border-destructive/30 bg-destructive/10 animate-fade-in">
@@ -1204,24 +1362,37 @@ const openEditBudgetDialog = (budgetId: string) => {
                         budgets={budgets}
                         categories={categories}
                         monthlyIncome={monthlyIncome}
+                        savingGoals={savingGoals}
                     />
                  </div>
              )}
          </TabsContent>
 
         {/* Global Transaction FAB (Visible on Home and Transactions tabs) */}
-        {(currentTab === 'home' || currentTab === 'transactions') && monthlyIncome !== null && monthlyIncome > 0 && (incomeCategories.length > 0 || hasExpenseBudgetsSet) && (
+        {(currentTab === 'home' || currentTab === 'transactions') && (
             <div id="add-transaction-button" className="fixed bottom-20 right-4 z-10 animate-bounce-in">
                 <Popover open={isAddMenuOpen} onOpenChange={setIsAddMenuOpen}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            size="icon"
-                            className="rounded-full h-14 w-14 shadow-lg bg-primary hover:bg-primary/90 active:scale-95 transition-transform"
-                            aria-label="Add Transaction Menu"
-                        >
-                            <PlusCircle className="h-6 w-6" />
-                        </Button>
-                    </PopoverTrigger>
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <PopoverTrigger asChild>
+                                    <Button
+                                        size="icon"
+                                        className="rounded-full h-14 w-14 shadow-lg bg-primary hover:bg-primary/90 active:scale-95 transition-transform disabled:bg-muted disabled:cursor-not-allowed"
+                                        aria-label="Add Transaction Menu"
+                                        disabled={!monthlyIncome || monthlyIncome <= 0}
+                                    >
+                                        <PlusCircle className="h-6 w-6" />
+                                    </Button>
+                                </PopoverTrigger>
+                            </TooltipTrigger>
+                            {(!monthlyIncome || monthlyIncome <= 0) && (
+                                <TooltipContent side="left" className="mb-2">
+                                    <p>Set your income on the Home tab first.</p>
+                                </TooltipContent>
+                            )}
+                        </Tooltip>
+                    </TooltipProvider>
                     <PopoverContent className="w-56 p-2 rounded-xl shadow-xl" side="top" align="end" sideOffset={10}>
                         <div className="grid gap-1">
                             <Button
@@ -1322,33 +1493,13 @@ const openEditBudgetDialog = (budgetId: string) => {
             savingsBudgetAmount={savingsBudget.limit}
             savingGoalCategories={appData.savingGoalCategories}
         />
-
+        
       <TransactionReceiptDialog
         open={isReceiptDialogOpen}
         onOpenChange={setIsReceiptDialogOpen}
         transaction={selectedTransactionForReceipt?.transaction ?? null}
         categoryOrGoalDisplay={selectedTransactionForReceipt?.displayInfo ?? null}
       />
-
-      {transactionToDelete && (
-        <AlertDialog open={!!transactionToDelete} onOpenChange={() => setTransactionToDelete(null)}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Transaction?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Are you sure you want to delete this transaction? This action cannot be undone.
-                        <br/>Amount: {formatCurrency(transactionToDelete.amount)}
-                        <br/>Category: {appData.savingGoals.find(sg => sg.id === transactionToDelete.category)?.name || getCategoryById(transactionToDelete.category, categories)?.label || transactionToDelete.category}
-                        <br/>Date: {transactionToDelete.date ? format(transactionToDelete.date, "PPP") : "N/A"}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => setTransactionToDelete(null)}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => handleDeleteTransaction(transactionToDelete.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-lg">Delete</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-      )}
 
       {budgetToDelete && (
         <AlertDialog open={!!budgetToDelete} onOpenChange={() => setBudgetToDelete(null)}>
@@ -1387,3 +1538,5 @@ const openEditBudgetDialog = (budgetId: string) => {
     </div>
   );
 }
+
+

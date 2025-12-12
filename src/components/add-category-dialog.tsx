@@ -57,19 +57,28 @@ interface AddCategoryDialogProps {
   categories: Category[]; 
 }
 
-// Get a list of available Lucide icon names
-const allLucideExportKeys = Object.keys(LucideIcons) as Array<keyof typeof LucideIcons>;
 
-const iconNames = allLucideExportKeys.filter(key => {
-  const ExportedValue = LucideIcons[key];
-  // Primary check: Is it a function and does it have the React forward_ref symbol?
-  // Lucide icons are created with createLucideIcon which uses forwardRef.
-  // Also ensure the key itself is PascalCase, which is the convention for exported icon components.
-  return typeof ExportedValue === 'function' &&
-         // @ts-ignore $$typeof is an internal React property but reliable for this check
-         ExportedValue.$$typeof === Symbol.for('react.forward_ref') &&
-         (key.length > 0 && key[0] >= 'A' && key[0] <= 'Z' && /^[A-Z][A-Za-z0-9]*$/.test(key)); // Ensure PascalCase
-}).sort(); // Sort the names alphabetically for the dropdown
+const iconNames: (keyof typeof LucideIcons)[] = [
+  // General & Shopping
+  "Archive", "Award", "Badge", "Basket", "Gift", "ShoppingCart", "Tag", "Ticket", "Store",
+  // Finance & Money
+  "Banknote", "Bitcoin", "Coins", "CreditCard", "DollarSign", "Landmark", "PiggyBank", "Receipt", "Wallet",
+  // Food & Drink
+  "Banana", "Beer", "Carrot", "CupSoda", "Egg", "Utensils", "UtensilsCrossed", "Wine",
+  // Travel & Transport
+  "BaggageClaim", "Bike", "Bus", "Car", "Fuel", "Plane", "PlaneTakeoff", "Train", "Truck",
+  // Home & Bills
+  "Bed", "Building", "Droplet", "Home", "Phone", "Plug", "Smartphone", "Umbrella", "Wifi", "Zap",
+  // People & Health
+  "Accessibility", "Dog", "Dumbbell", "Heart", "HeartHandshake", "HeartPulse", "PersonStanding", "Smile",
+  // Work & Education
+  "Book", "BookOpen", "Briefcase", "Calculator", "Calendar", "GraduationCap", "Pen", "School",
+  // Tech & Entertainment
+  "Airplay", "Camera", "Computer", "Gamepad2", "Headphones", "Laptop", "Monitor", "Mouse", "Music", "Youtube",
+  // Other
+  "Activity", "AlertCircle", "Bell", "Bookmark", "Check", "Circle", "Clock", "Cog", "Flag", "Folder", "HelpCircle", "Key", "Lightbulb", "Lock", "Map", "Package", "PartyPopper", "Puzzle", "Shield", "Star", "TrendingDown", "TrendingUp", "Trophy", "Wrench", "X"
+].sort();
+
 
 
 export function AddCategoryDialog({ open, onOpenChange, onSaveCategory, existingCategory, categories }: AddCategoryDialogProps) {
@@ -296,4 +305,3 @@ export function AddCategoryDialog({ open, onOpenChange, onSaveCategory, existing
     </Dialog>
   );
 }
-

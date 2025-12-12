@@ -22,7 +22,7 @@ import {
   ChartLegend,
   ChartLegendContent
 } from "@/components/ui/chart";
-import type { Transaction, Category } from "@/types";
+import type { Transaction, Category, SavingGoal } from "@/types";
 import { getCategoryIconComponent } from "@/components/category-icon";
 import { formatCurrency, cn } from "@/lib/utils"; // Import formatCurrency and cn
 
@@ -39,10 +39,11 @@ const CHART_COLORS = [
 interface SpendingChartProps {
   transactions: Transaction[];
   month: string; // e.g., "2024-07"
-  categories: Category[]; // Pass relevant expense categories (excluding parents initially)
+  categories: Category[];
+  savingGoals: SavingGoal[];
 }
 
-export function SpendingChart({ transactions, month, categories }: SpendingChartProps) {
+export function SpendingChart({ transactions, month, categories, savingGoals }: SpendingChartProps) {
    const monthlyExpenses = React.useMemo(() => {
     return transactions.filter(
       (t) =>
@@ -51,13 +52,12 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
     );
   }, [transactions, month]);
 
-   // Helper to find top-level parent category for aggregation
    const findTopLevelCategory = (categoryId: string, allCategories: Category[]): Category | undefined => {
        let current = allCategories.find(c => c.id === categoryId);
        if (!current) return undefined;
        while (current.parentId) {
            const parent = allCategories.find(c => c.id === current?.parentId);
-           if (!parent) break; // Should not happen if data is consistent
+           if (!parent) break;
            current = parent;
        }
        return current;
@@ -65,32 +65,41 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
 
   const spendingByCategory = React.useMemo(() => {
     const categoryMap: Record<string, { total: number; label: string; icon?: string }> = {};
-    monthlyExpenses.forEach((t) => {
-      const topLevelCat = findTopLevelCategory(t.category, categories);
-      const categoryId = topLevelCat?.id ?? t.category; // Use top-level ID or original if not found/already top
-      const categoryLabel = topLevelCat?.label ?? categoryId; // Use label or ID as fallback
-      const categoryIcon = topLevelCat?.icon;
+    const savingGoalIds = new Set(savingGoals.map(sg => sg.id));
 
-      if (!categoryMap[categoryId]) {
-          categoryMap[categoryId] = { total: 0, label: categoryLabel, icon: categoryIcon };
+    monthlyExpenses.forEach((t) => {
+      let id, label, icon;
+
+      if (savingGoalIds.has(t.category)) {
+        const goal = savingGoals.find(sg => sg.id === t.category);
+        id = t.category;
+        label = goal?.name || "Saving Goal";
+        icon = 'PiggyBank';
+      } else {
+        const topLevelCat = findTopLevelCategory(t.category, categories);
+        id = topLevelCat?.id ?? t.category;
+        label = topLevelCat?.label ?? id;
+        icon = topLevelCat?.icon;
       }
-      categoryMap[categoryId].total += t.amount;
+      
+      if (!categoryMap[id]) {
+          categoryMap[id] = { total: 0, label: label, icon: icon };
+      }
+      categoryMap[id].total += t.amount;
     });
 
-     // Sort, assign colors, prepare for Recharts and ShadCN config
     const sortedData = Object.entries(categoryMap)
       .map(([categoryId, data], index) => ({
-        name: data.label, // Use label for display name
+        name: data.label,
         value: data.total,
-        fill: CHART_COLORS[index % CHART_COLORS.length], // Cycle through defined colors
-        iconName: data.icon, // Pass icon name for config
-        category: categoryId, // Store original ID for potential lookup
+        fill: CHART_COLORS[index % CHART_COLORS.length],
+        iconName: data.icon,
+        category: categoryId,
       }))
-      .sort((a, b) => b.value - a.value); // Sort descending by amount
+      .sort((a, b) => b.value - a.value);
 
-     // Generate config dynamically
     const chartConfig: ChartConfig = sortedData.reduce((config, item) => {
-        config[item.name] = { // Use display name as key
+        config[item.name] = {
             label: item.name,
             color: item.fill,
             icon: item.iconName ? getCategoryIconComponent(item.iconName) : undefined,
@@ -101,7 +110,7 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
 
     return { data: sortedData, config: chartConfig };
 
-  }, [monthlyExpenses, categories]);
+  }, [monthlyExpenses, categories, savingGoals]);
 
 
   const totalMonthlySpending = React.useMemo(
@@ -109,12 +118,10 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
     [spendingByCategory]
   );
 
-  // Calculate previous month string
-  const previousMonthDate = new Date(month + '-01T00:00:00'); // Ensure time part for correct month calculation
+  const previousMonthDate = new Date(month + '-01T00:00:00');
   previousMonthDate.setMonth(previousMonthDate.getMonth() - 1);
   const previousMonth = format(previousMonthDate, 'yyyy-MM');
 
-  // Calculate previous month total spending
   const previousMonthTotalSpending = React.useMemo(() => {
      return transactions
        .filter(t => t.type === 'expense' && format(t.date, 'yyyy-MM') === previousMonth)
@@ -124,11 +131,11 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
   const spendingChange = totalMonthlySpending - previousMonthTotalSpending;
   const spendingChangePercentage = previousMonthTotalSpending > 0
     ? ((spendingChange / previousMonthTotalSpending) * 100)
-    : (totalMonthlySpending > 0 ? Infinity : 0); // Use Infinity for percentage if previous was 0 but current > 0
+    : (totalMonthlySpending > 0 ? Infinity : 0);
 
   const displaySpendingChangePercentage = () => {
      if (spendingChangePercentage === Infinity) return "(vs ₱0)";
-     if (isNaN(spendingChangePercentage) || !isFinite(spendingChangePercentage)) return "(N/A)"; // Check for NaN and Infinity
+     if (isNaN(spendingChangePercentage) || !isFinite(spendingChangePercentage)) return "(N/A)";
      return `(${spendingChangePercentage >= 0 ? '+' : ''}${spendingChangePercentage.toFixed(1)}%)`;
   }
 
@@ -137,7 +144,7 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
     <Card className="flex flex-col shadow-sm">
       <CardHeader className="items-center pb-0">
         <CardTitle className="flex items-center gap-2"><PieIcon className="h-5 w-5 text-primary" /> Spending Analysis</CardTitle>
-        <CardDescription>{format(new Date(month + '-01T00:00:00'), 'MMMM yyyy')} - Expenses by Top-Level Category</CardDescription>
+        <CardDescription>{format(new Date(month + '-01T00:00:00'), 'MMMM yyyy')} - Expenses by Category & Goals</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
         {spendingByCategory.data.length > 0 ? (
@@ -153,12 +160,11 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
              <Pie
                data={spendingByCategory.data}
                dataKey="value"
-               nameKey="name" // Use display name for lookup in config
+               nameKey="name"
                innerRadius={60}
                outerRadius={80}
                strokeWidth={2}
-               activeIndex={0} // Example: Highlight first slice initially
-                // Removed activeShape for simplicity, can be added back if complex interaction needed
+               activeIndex={0}
              >
                {spendingByCategory.data.map((entry) => (
                    <Cell key={`cell-${entry.name}`} fill={entry.fill} />
@@ -175,14 +181,14 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
                        >
                          <tspan
                            x={viewBox.cx}
-                           y={viewBox.cy - 8} // Adjusted y position
+                           y={viewBox.cy - 8}
                            className="fill-foreground text-2xl font-bold"
                          >
                            {formatCurrency(totalMonthlySpending)}
                          </tspan>
                          <tspan
                            x={viewBox.cx}
-                           y={viewBox.cy + 12} // Adjusted y position
+                           y={viewBox.cy + 12}
                            className="fill-muted-foreground text-xs"
                          >
                            Total Spent
@@ -193,7 +199,6 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
                  }}
                />
              </Pie>
-             {/* Add Legend */}
                 <ChartLegend
                     content={<ChartLegendContent nameKey="name" className="text-xs flex-wrap justify-center"/>}
                     wrapperStyle={{ marginTop: '10px' }}
@@ -208,7 +213,6 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
         )}
       </CardContent>
        <CardFooter className="flex-col gap-2 text-sm pt-4">
-        {/* Comparison with previous month */}
         {(totalMonthlySpending > 0 || previousMonthTotalSpending > 0) && (
             <div className="flex items-center justify-center gap-1 font-medium leading-none text-center text-xs border-t pt-2 w-full">
                 Spending is {spendingChange === 0 ? 'unchanged' : (spendingChange > 0 ? 'up' : 'down')}
@@ -223,4 +227,3 @@ export function SpendingChart({ transactions, month, categories }: SpendingChart
     </Card>
   );
 }
-

@@ -1,9 +1,12 @@
 
 // Basic localStorage wrapper - consider a more robust solution for production
-import type { AppData, SavingGoalCategory, Category, MonthlyReport } from '@/types';
+import type { AppData, SavingGoalCategory, Category, MonthlyReport, NotificationSettings } from '@/types';
 import { format, parseISO } from 'date-fns';
 
-const APP_DATA_KEY = 'finTrackMobileData';
+const APP_DATA_KEY_PREFIX = 'finTrackMobileData';
+
+const getStorageKey = (userId: string): string => `${APP_DATA_KEY_PREFIX}-${userId}`;
+
 
 // Default categories
 const defaultCategories: AppData['categories'] = [
@@ -61,6 +64,13 @@ const defaultSavingGoalCategories: SavingGoalCategory[] = [
   { id: 'other-savings-sg', label: 'Other Savings', icon: 'Landmark' }, // General fallback
 ];
 
+const defaultNotificationSettings: NotificationSettings = {
+    enabled: false, // Default to false, user must opt-in
+    dailyReminder: true,
+    weeklySummary: true,
+    transactionNotifications: false, // Default to false
+};
+
 
 export const defaultAppData: AppData = {
   monthlyIncome: null,
@@ -72,10 +82,12 @@ export const defaultAppData: AppData = {
   hasSeenOnboarding: false,
   seenTours: [],
   monthlyReports: [],
+  notificationSettings: defaultNotificationSettings,
+  notifications: [],
 };
 
-export const loadAppData = (): AppData => {
-  if (typeof window === 'undefined') {
+export const loadAppData = (userId: string): AppData => {
+  if (typeof window === 'undefined' || !userId) {
     return {
         ...defaultAppData,
         categories: defaultCategories.map(c => ({...c})),
@@ -83,7 +95,7 @@ export const loadAppData = (): AppData => {
     };
   }
   try {
-    const storedData = localStorage.getItem(APP_DATA_KEY);
+    const storedData = localStorage.getItem(getStorageKey(userId));
     if (storedData) {
       const parsedData = JSON.parse(storedData);
       const currentMonth = format(new Date(), 'yyyy-MM');
@@ -115,6 +127,8 @@ export const loadAppData = (): AppData => {
         hasSeenOnboarding: parsedData.hasSeenOnboarding === undefined ? false : parsedData.hasSeenOnboarding,
         seenTours: parsedData.seenTours || [],
         monthlyReports: parsedData.monthlyReports || [],
+        notificationSettings: { ...defaultNotificationSettings, ...parsedData.notificationSettings },
+        notifications: parsedData.notifications ? parsedData.notifications.map((n: any) => ({ ...n, createdAt: parseISO(n.createdAt) })) : [],
       };
 
       // Further ensure categories are well-formed and defaults are respected for non-deletable/non-income flags
@@ -174,8 +188,8 @@ export const loadAppData = (): AppData => {
   };
 };
 
-export const saveAppData = (data: AppData) => {
-   if (typeof window === 'undefined') return;
+export const saveAppData = (data: AppData, userId: string) => {
+   if (typeof window === 'undefined' || !userId) return;
   try {
     const dataToStore = {
       ...data,
@@ -195,18 +209,23 @@ export const saveAppData = (data: AppData) => {
         targetDate: g.targetDate ? g.targetDate.toISOString() : undefined,
         savingMode: g.savingMode,
       })),
+      notifications: data.notifications.map(n => ({
+        ...n,
+        createdAt: typeof n.createdAt === 'string' ? n.createdAt : n.createdAt.toISOString(),
+      })),
       hasSeenOnboarding: data.hasSeenOnboarding,
       seenTours: data.seenTours,
       monthlyReports: data.monthlyReports,
+      notificationSettings: data.notificationSettings,
     };
-    localStorage.setItem(APP_DATA_KEY, JSON.stringify(dataToStore));
+    localStorage.setItem(getStorageKey(userId), JSON.stringify(dataToStore));
   } catch (error) {
     console.error("Failed to save app data to localStorage:", error);
   }
 };
 
-export const clearAppData = () => {
-   if (typeof window === 'undefined') return;
-  localStorage.removeItem(APP_DATA_KEY);
-  window.location.reload();
+export const clearAppData = (userId: string) => {
+   if (typeof window === 'undefined' || !userId) return;
+  localStorage.removeItem(getStorageKey(userId));
+  // Don't reload here, let the calling context handle UI changes
 };
