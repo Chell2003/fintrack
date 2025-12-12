@@ -233,6 +233,8 @@ export default function Home() {
 
             const todayStr = new Date().toDateString();
             const dailyReminderScheduled = localStorage.getItem('dailyReminderLastScheduled') === todayStr;
+            const weeklySummaryScheduledThisWeek = parseInt(localStorage.getItem('weeklySummaryLastScheduledWeek') || '0', 10) === new Date().getDay();
+
 
             if (settings.dailyReminder && !dailyReminderScheduled) {
                 const newNotif = await scheduleDailyReminder();
@@ -241,14 +243,17 @@ export default function Home() {
                     newNotifications.push(newNotif);
                 }
             } else if (!settings.dailyReminder) {
-                await cancelNotification(101);
+                await cancelNotification(DAILY_REMINDER_ID);
             }
 
-            // Simplified weekly summary logic
-            if (settings.weeklySummary) {
-                await scheduleWeeklySummary();
-            } else {
-                await cancelNotification(102);
+            if (settings.weeklySummary && !weeklySummaryScheduledThisWeek) {
+                const newNotif = await scheduleWeeklySummary();
+                 if (newNotif) {
+                    localStorage.setItem('weeklySummaryLastScheduledWeek', String(new Date().getDay()));
+                    newNotifications.push(newNotif);
+                }
+            } else if (!settings.weeklySummary) {
+                await cancelNotification(WEEKLY_SUMMARY_ID);
             }
             
             if (newNotifications.length > 0) {
@@ -772,7 +777,7 @@ const openEditBudgetDialog = (budgetId: string) => {
   }, [savingsBudget.limit, totalAllocatedPercentageOfSavings]);
 
 
-    const handleAddOrUpdateGoal = (goalData: Omit<SavingGoal, 'id' | 'targetAmount'> & { id?: string; targetAmount: number }) => {
+    const handleAddOrUpdateGoal = async (goalData: Omit<SavingGoal, 'id' | 'targetAmount'> & { id?: string; targetAmount: number }) => {
         const newPercentage = goalData.percentageAllocation ?? 0;
 
         const currentTotalAllocatedToOtherGoals = appData.savingGoals
@@ -797,7 +802,8 @@ const openEditBudgetDialog = (budgetId: string) => {
 
         let toastMessageTitle = "";
         let toastMessageDescription = "";
-        let goalToSave: SavingGoal;
+        let goalToSave: SavingGoal | null = null;
+        let isNewGoal = false;
 
         setAppData(prev => {
             let goals = [...prev.savingGoals];
@@ -823,24 +829,29 @@ const openEditBudgetDialog = (budgetId: string) => {
                     toastMessageDescription = `Saving goal "${goalData.name}" updated.`;
                 }
             } else { // Adding new goal
+                isNewGoal = true;
                 goals.push(goalToSave);
                 toastMessageTitle = "Goal Added";
                 toastMessageDescription = `New saving goal "${goalToSave.name}" added.`;
             }
             goals.sort((a, b) => a.name.localeCompare(b.name));
 
-            if (toastMessageTitle) {
-                toast({ title: toastMessageTitle, description: toastMessageDescription });
-            }
             return { ...prev, savingGoals: goals };
         });
 
-        // Schedule notification after state update has been processed
-        React.useEffect(() => {
-          if (goalToSave) {
-            scheduleGoalReminder(goalToSave);
-          }
-        }, [goalToSave]);
+        // Use a timeout to ensure state has updated before calling async notification logic
+        setTimeout(async () => {
+            if (goalToSave) {
+                 const newNotif = await scheduleGoalReminder(goalToSave);
+                 if (newNotif) {
+                     setAppData(prev => ({
+                         ...prev,
+                         notifications: [newNotif, ...prev.notifications]
+                     }));
+                 }
+            }
+             toast({ title: toastMessageTitle, description: toastMessageDescription });
+        }, 100);
 
         setEditingGoal(null); 
     };
@@ -1506,4 +1517,3 @@ const openEditBudgetDialog = (budgetId: string) => {
   );
 }
 
-    
